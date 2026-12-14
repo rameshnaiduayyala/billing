@@ -21,10 +21,13 @@ import SendEmailModal from './components/SendEmailModal'
 import { lineAmount } from './calculations'
 import { supabase } from './lib/supabase'
 import {
+  defaultColumns,
   getCurrentUserContext,
   getInvoice,
   getWorkspace,
+  insertInvoice,
   listClients,
+  listInvoices,
   recordInvoiceEmailSent,
   saveInvoice,
   signOutSupabase,
@@ -48,51 +51,73 @@ function fileToDataUrl(file) {
 }
 
 function InvoiceEditor({ user, activeTab = 'edit', onLogout }) {
-  const { workspaceId, invoiceId } = useParams()
+  const { workspaceId, invoiceId = 'new' } = useParams()
+  const isNew = invoiceId === 'new'
   const navigate = useNavigate()
   const [workspace, setWorkspace] = useState(null)
   const [invoice, setInvoice] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [savingState, setSavingState] = useState('Saved')
+  const [savingState, setSavingState] = useState(isNew ? 'Unsaved' : 'Saved')
   const [settingsSection, setSettingsSection] = useState(null)
   const [columnsOpen, setColumnsOpen] = useState(false)
   const [emailOpen, setEmailOpen] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
   const [savedClients, setSavedClients] = useState([])
-  const saveTimerRef = useRef(null)
-  const initializedRef = useRef(false)
 
   useEffect(() => {
     let active = true
-    initializedRef.current = false
     setLoading(true)
-    Promise.all([getWorkspace(workspaceId), getInvoice(workspaceId, invoiceId), listClients(workspaceId)]).then(
-      ([ws, inv, cls]) => {
-        if (!active) return
-        setWorkspace(ws)
-        setInvoice(inv)
-        setSavedClients(cls)
-        setLoading(false)
-        window.setTimeout(() => {
-          initializedRef.current = true
-        }, 50)
-      }
-    )
+    if (isNew) {
+      Promise.all([getWorkspace(workspaceId), listInvoices(workspaceId), listClients(workspaceId)]).then(
+        ([ws, invList, cls]) => {
+          if (!active) return
+          const nextNum = String((invList?.length || 0) + 1).padStart(3, '0')
+          const todayDisplay = new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit', year: 'numeric' }).format(new Date())
+          setWorkspace(ws)
+          setInvoice({
+            id: 'new',
+            publicId: null,
+            status: 'draft',
+            client: { name: '', email: '', address: '' },
+            meta: {
+              number: `INV-${new Date().getFullYear()}-${nextNum}`,
+              date: todayDisplay,
+              issueDateRaw: new Date().toISOString().slice(0, 10),
+              due: 'Net 30',
+              currency: 'INR',
+            },
+            columns: defaultColumns.map((c) => ({ ...c })),
+            items: [{ id: Date.now(), item: 'Service or product', qty: 1, rate: 0 }],
+            discount: 0,
+            calculationMode: 'automatic',
+            charges: [],
+            taxEnabled: false,
+            advances: [],
+            notes: '',
+            options: { showBank: false, showSignature: false, showStamp: false, bankName: '', accountNumber: '', ifsc: '', branch: '', terms: '' },
+            template: 'forest',
+          })
+          setSavedClients(cls)
+          setSavingState('Unsaved')
+          setLoading(false)
+        }
+      )
+    } else {
+      Promise.all([getWorkspace(workspaceId), getInvoice(workspaceId, invoiceId), listClients(workspaceId)]).then(
+        ([ws, inv, cls]) => {
+          if (!active) return
+          setWorkspace(ws)
+          setInvoice(inv)
+          setSavedClients(cls)
+          setSavingState('Saved')
+          setLoading(false)
+        }
+      )
+    }
     return () => {
       active = false
     }
-  }, [workspaceId, invoiceId])
-
-  useEffect(() => {
-    if (!initializedRef.current || !invoice) return
-    setSavingState('Saving…')
-    window.clearTimeout(saveTimerRef.current)
-    saveTimerRef.current = window.setTimeout(async () => {
-      await saveInvoice(workspaceId, invoice)
-      setSavingState('Auto-saved')
-    }, 500)
-    return () => window.clearTimeout(saveTimerRef.current)
-  }, [workspaceId, invoice])
+  }, [workspaceId, invoiceId, isNew])
 
   const business = workspace?.business || {}
   const logo = workspace?.logo || null
@@ -132,10 +157,42 @@ function InvoiceEditor({ user, activeTab = 'edit', onLogout }) {
     return <Navigate to={`/w/${workspaceId}/invoices`} replace />
   }
 
-  const patchInvoice = (patch) => setInvoice((old) => ({ ...old, ...patch }))
-  const updateClient = (key) => (value) => setInvoice((old) => ({ ...old, client: { ...old.client, [key]: value } }))
-  const updateMeta = (key) => (value) => setInvoice((old) => ({ ...old, meta: { ...old.meta, [key]: value } }))
-  const updateOption = (key) => (value) => setInvoice((old) => ({ ...old, options: { ...old.options, [key]: value } }))
+  const patchInvoice = (patch) => {
+    setSavingState('Unsaved')
+    setInvoice((old) => ({ ...old, ...patch }))
+  }
+  const updateClient = (key) => (value) => {
+    setSavingState('Unsaved')
+    setInvoice((old) => ({ ...old, client: { ...old.client, [key]: value } }))
+  }
+  const updateMeta = (key) => (value) => {
+    setSavingState('Unsaved')
+    setInvoice((old) => ({ ...old, meta: { ...old.meta, [key]: value } }))
+  }
+  const updateOption = (key) => (value) => {
+    setSavingState('Unsaved')
+    setInvoice((old) => ({ ...old, options: { ...old.options, [key]: value } }))
+  }
+
+  const handleSave = async () => {
+    if (!invoice) return null
+    setSavingState('Saving…')
+    if (invoice.id === 'new') {
+      const res = await insertInvoice(workspaceId, invoice)
+      if (res.error || !res.invoice) {
+        setSavingState('Unsaved')
+        window.alert(res.error || 'Could not save invoice.')
+        return null
+      }
+      setInvoice(res.invoice)
+      setSavingState('Saved')
+      navigate(`/w/${workspaceId}/invoices/${res.invoice.id}${activeTab === 'preview' ? '/preview' : ''}`, { replace: true })
+      return res.invoice
+    }
+    await saveInvoice(workspaceId, invoice)
+    setSavingState('Saved')
+    return invoice
+  }
 
   const updateBusiness = (key) => async (value) => {
     const nextBusiness = { ...business, [key]: value }
@@ -213,20 +270,39 @@ function InvoiceEditor({ user, activeTab = 'edit', onLogout }) {
           <span className="role-pill">{workspace.name}</span>
         </div>
         <div className="top-actions">
-          <span className="saved"><i /> {savingState}</span>
+          <span className={`saved ${savingState === 'Unsaved' ? 'unsaved' : ''}`}><i /> {savingState}</span>
+          <button className="save-button" onClick={handleSave} disabled={savingState === 'Saving…'}>
+            <Icon name="checkCircle" size={15} /> {savingState === 'Saving…' ? 'Saving…' : 'Save'}
+          </button>
           <button
             className="icon-button"
             aria-label="Copy public invoice link"
-            title="Copy public invoice link"
-            onClick={() => {
-              navigator.clipboard?.writeText(`${window.location.origin}/public/invoice/${invoice.publicId}`)
+            title={invoice.publicId ? 'Copy public invoice link' : 'Save invoice first to get a public link'}
+            onClick={async () => {
+              let target = invoice
+              if (target.id === 'new' || !target.publicId) {
+                target = await handleSave()
+                if (!target?.publicId) return
+              }
+              navigator.clipboard?.writeText(`${window.location.origin}/public/invoice/${target.publicId}`)
               setCopiedLink(true)
               window.setTimeout(() => setCopiedLink(false), 2000)
             }}
           >
             <Icon name={copiedLink ? 'checkCircle' : 'share'} size={17} />
           </button>
-          <button className="icon-button" aria-label="Send invoice by email" title="Send invoice by email" onClick={() => setEmailOpen(true)}>
+          <button
+            className="icon-button"
+            aria-label="Send invoice by email"
+            title="Send invoice by email"
+            onClick={async () => {
+              if (invoice.id === 'new') {
+                const saved = await handleSave()
+                if (!saved) return
+              }
+              setEmailOpen(true)
+            }}
+          >
             <Icon name="send" size={17} />
           </button>
           <button className="icon-button" aria-label="Open business settings" onClick={() => setSettingsSection('all')}><Icon name="settings" size={18} /></button>
@@ -478,6 +554,8 @@ function App() {
             }
           />
           <Route path="/w/:workspaceId/invoices" element={<WorkspaceInvoicesPage user={user} onLogout={handleLogout} />} />
+          <Route path="/w/:workspaceId/invoices/new" element={<InvoiceEditor user={user} activeTab="edit" onLogout={handleLogout} />} />
+          <Route path="/w/:workspaceId/invoices/new/preview" element={<InvoiceEditor user={user} activeTab="preview" onLogout={handleLogout} />} />
           <Route path="/w/:workspaceId/invoices/:invoiceId" element={<InvoiceEditor user={user} activeTab="edit" onLogout={handleLogout} />} />
           <Route path="/w/:workspaceId/invoices/:invoiceId/preview" element={<InvoiceEditor user={user} activeTab="preview" onLogout={handleLogout} />} />
           <Route path="*" element={<Navigate to={homePath} replace />} />

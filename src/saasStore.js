@@ -213,22 +213,30 @@ export async function provisionWorkspace(ownerId, name, email = '', role = 'owne
 /* Super Admin: Workspaces */
 export async function listWorkspacesWithMeta() {
   if (!supabase) return []
-  const { data: workspaces, error } = await supabase
-    .from('workspaces')
-    .select('id, name, owner_id, created_at, business_settings(email, contact), workspace_subscriptions(plan_id, status), invoices(id)')
-    .order('created_at', { ascending: false })
+  const [{ data: workspaces, error }, plans] = await Promise.all([
+    supabase
+      .from('workspaces')
+      .select('id, name, owner_id, created_at, business_settings(email, contact), workspace_subscriptions(plan_id, status), invoices(id)')
+      .order('created_at', { ascending: false }),
+    getBillingPlans(),
+  ])
 
   if (error || !workspaces) return []
 
   return workspaces.map((ws) => {
     const bs = Array.isArray(ws.business_settings) ? ws.business_settings[0] : ws.business_settings
     const sub = Array.isArray(ws.workspace_subscriptions) ? ws.workspace_subscriptions[0] : ws.workspace_subscriptions
+    const planId = (sub?.plan_id || 'free').toLowerCase()
+    const matchedPlan = plans.find((p) => p.id === planId) || PLAN_LIMITS[planId] || PLAN_LIMITS.free
+    const invoiceLimit = matchedPlan.maxInvoices === Infinity ? null : matchedPlan.maxInvoices
     return {
       id: ws.id,
       name: ws.name,
       ownerId: ws.owner_id,
       createdAt: ws.created_at,
-      plan: sub?.plan_id || 'free',
+      plan: planId,
+      planName: matchedPlan.name,
+      invoiceLimit,
       status: sub?.status || 'active',
       adminName: bs?.contact || 'Owner',
       adminEmail: bs?.email || '—',
@@ -265,7 +273,15 @@ export async function createWorkspaceAsSuperAdmin({
       password,
       options: { data: { name: adminName?.trim() || '' } },
     })
-    if (signUpErr) return { error: signUpErr.message }
+    if (signUpErr) {
+      if (signUpErr.code === 'over_email_send_rate_limit' || signUpErr.message?.toLowerCase().includes('rate limit')) {
+        return {
+          error:
+            'Supabase email rate limit exceeded. Turn OFF "Confirm email" in Supabase Dashboard (Authentication → Providers → Email) or leave Login password blank to create the workspace without sending an email.',
+        }
+      }
+      return { error: signUpErr.message }
+    }
     if (signUpData?.user && Array.isArray(signUpData.user.identities) && signUpData.user.identities.length === 0) {
       return { error: 'This email is already registered in Supabase Auth.' }
     }
@@ -407,7 +423,9 @@ export async function getBillingPlans() {
 
   return data.map((row) => ({
     id: row.name.toLowerCase(),
+    dbId: row.id,
     name: row.name,
+    description: row.description || '',
     price: `₹${row.price_inr}/${row.billing_interval}`,
     maxInvoices: row.invoice_limit ?? Infinity,
     maxClients: Infinity,
@@ -416,14 +434,58 @@ export async function getBillingPlans() {
   }))
 }
 
+export async function listAllBillingPlans() {
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from('billing_plans')
+    .select('*')
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true })
+  if (error || !data) return []
+  return data
+}
+
+export async function saveBillingPlan(planData) {
+  if (!supabase) return { error: 'Supabase not configured.' }
+  const payload = {
+    name: planData.name.trim(),
+    description: planData.description?.trim() || '',
+    price_inr: Number(planData.price_inr || 0),
+    billing_interval: planData.billing_interval || 'month',
+    invoice_limit: planData.invoice_limit === '' || planData.invoice_limit === null ? null : Number(planData.invoice_limit),
+    features: Array.isArray(planData.features) ? planData.features : [],
+    is_active: Boolean(planData.is_active),
+    sort_order: Number(planData.sort_order || 0),
+  }
+
+  if (planData.id) {
+    const { error } = await supabase.from('billing_plans').update(payload).eq('id', planData.id)
+    if (error) return { error: error.message }
+  } else {
+    const { error } = await supabase.from('billing_plans').insert(payload)
+    if (error) return { error: error.message }
+  }
+
+  return { plans: await listAllBillingPlans() }
+}
+
+export async function deleteBillingPlan(planId) {
+  if (!supabase) return { error: 'Supabase not configured.' }
+  const { error } = await supabase.from('billing_plans').delete().eq('id', planId)
+  if (error) return { error: error.message }
+  return { plans: await listAllBillingPlans() }
+}
+
 export async function getWorkspaceUsage(workspaceId) {
-  const ws = await getWorkspace(workspaceId)
-  const plan = PLAN_LIMITS[ws?.plan || 'free'] || PLAN_LIMITS.free
-  const [invoices, clients, members] = await Promise.all([
+  const [ws, plans, invoices, clients, members] = await Promise.all([
+    getWorkspace(workspaceId),
+    getBillingPlans(),
     listInvoices(workspaceId),
     listClients(workspaceId),
     listMembers(workspaceId),
   ])
+  const planId = (ws?.plan || 'free').toLowerCase()
+  const plan = plans.find((p) => p.id === planId) || PLAN_LIMITS[planId] || PLAN_LIMITS.free
   return {
     plan,
     invoicesCount: invoices.length,
@@ -473,6 +535,70 @@ export async function getPublicInvoice(publicId) {
   const ws = await getWorkspace(invRow.workspace_id)
   if (!ws) return null
   return { workspace: ws, invoice: mapDbInvoice(invRow) }
+}
+
+export async function insertInvoice(workspaceId, invoiceData) {
+  if (!supabase) return { error: 'Supabase not configured.' }
+  const usage = await getWorkspaceUsage(workspaceId)
+  if (!usage.canCreateInvoice) {
+    return { error: `Invoice limit reached (${usage.plan.maxInvoices}) on ${usage.plan.name}. Upgrade your plan.` }
+  }
+
+  const publicId = invoiceData.publicId || makePublicId()
+  const { data: created, error } = await supabase
+    .from('invoices')
+    .insert({
+      workspace_id: workspaceId,
+      public_id: publicId,
+      invoice_number: invoiceData.meta?.number || 'INV-001',
+      issue_date: invoiceData.meta?.issueDateRaw || todayIso(),
+      payment_terms: invoiceData.meta?.due || 'Net 30',
+      currency: invoiceData.meta?.currency || 'INR',
+      status: invoiceData.status || 'draft',
+      tax_enabled: Boolean(invoiceData.taxEnabled),
+      discount: Number(invoiceData.discount || 0),
+      notes: invoiceData.notes || '',
+      template: invoiceData.template || 'forest',
+      calculation_mode: invoiceData.calculationMode || 'automatic',
+      columns: invoiceData.columns || defaultColumns,
+      options: invoiceData.options || {},
+      client_snapshot: invoiceData.client || { name: '', email: '', address: '' },
+    })
+    .select()
+    .single()
+
+  if (error || !created) return { error: error?.message || 'Could not save invoice.' }
+
+  if (invoiceData.items?.length) {
+    await supabase.from('invoice_items').insert(
+      invoiceData.items.map((row, idx) => {
+        const { id: _id, ...values } = row
+        return { invoice_id: created.id, sort_order: idx, values }
+      })
+    )
+  }
+
+  const adjRows = [
+    ...(invoiceData.charges || []).map((c) => ({
+      invoice_id: created.id,
+      kind: 'charge',
+      label: c.label || '',
+      amount: Number(c.amount || 0),
+    })),
+    ...(invoiceData.advances || []).map((a) => ({
+      invoice_id: created.id,
+      kind: 'advance',
+      details: a.details || '',
+      adjustment_date: a.date || null,
+      amount: Number(a.amount || 0),
+    })),
+  ]
+  if (adjRows.length) {
+    await supabase.from('invoice_adjustments').insert(adjRows)
+  }
+
+  const full = await getInvoice(workspaceId, created.id)
+  return { invoice: full }
 }
 
 export async function createNewInvoice(workspaceId) {

@@ -5,10 +5,10 @@ import SendEmailModal from './SendEmailModal'
 import { lineAmount } from '../calculations'
 import {
   PLAN_LIMITS,
-  createNewInvoice,
   deleteClient,
   deleteInvoice,
   duplicateInvoice,
+  getBillingPlans,
   getWorkspaceUsage,
   listClients,
   listInvoices,
@@ -47,6 +47,7 @@ export default function WorkspaceInvoices({
   const [invoices, setInvoices] = useState([])
   const [clients, setClients] = useState([])
   const [members, setMembers] = useState([])
+  const [plans, setPlans] = useState(Object.values(PLAN_LIMITS))
   const [usage, setUsage] = useState({
     plan: PLAN_LIMITS[initialWorkspace?.plan || 'free'] || PLAN_LIMITS.free,
     invoicesCount: 0,
@@ -68,16 +69,18 @@ export default function WorkspaceInvoices({
 
   const refreshAll = async () => {
     setLoading(true)
-    const [invList, cliList, memList, usg] = await Promise.all([
+    const [invList, cliList, memList, usg, planList] = await Promise.all([
       listInvoices(workspace.id),
       listClients(workspace.id),
       listMembers(workspace.id),
       getWorkspaceUsage(workspace.id),
+      getBillingPlans(),
     ])
     setInvoices(invList)
     setClients(cliList)
     setMembers(memList)
     setUsage(usg)
+    if (planList?.length) setPlans(planList)
     setLoading(false)
   }
 
@@ -115,14 +118,13 @@ export default function WorkspaceInvoices({
     })
   }, [invoices, search, statusFilter])
 
-  const handleNewInvoice = async () => {
-    const res = await createNewInvoice(workspace.id)
-    if (res.error) {
-      setLimitError(res.error)
+  const handleNewInvoice = () => {
+    if (!usage.canCreateInvoice) {
+      setLimitError(`Invoice limit reached (${usage.plan.maxInvoices}) on ${usage.plan.name}. Upgrade your plan to create more.`)
       return
     }
     setLimitError('')
-    onOpenInvoice(res.invoice.id)
+    onOpenInvoice('new')
   }
 
   const handleDuplicate = async (invoiceId) => {
@@ -498,7 +500,7 @@ export default function WorkspaceInvoices({
 
         {section === 'plan' && (
           <div className="plan-grid">
-            {Object.values(PLAN_LIMITS).map((p) => {
+            {plans.map((p) => {
               const isCurrent = usage.plan.id === p.id
               return (
                 <div key={p.id} className={`plan-card ${isCurrent ? 'current' : ''}`}>

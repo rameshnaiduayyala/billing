@@ -4,9 +4,12 @@ import Field, { SelectField } from './Field'
 import {
   PLAN_LIMITS,
   createWorkspaceAsSuperAdmin,
+  deleteBillingPlan,
   deleteWorkspaceAsSuperAdmin,
   getWorkspace,
+  listAllBillingPlans,
   listWorkspacesWithMeta,
+  saveBillingPlan,
   updateWorkspacePlan,
   updateWorkspaceProfile,
 } from '../saasStore'
@@ -31,21 +34,39 @@ function fileToDataUrl(file) {
   })
 }
 
+const emptyPlanForm = {
+  id: null,
+  name: '',
+  description: '',
+  price_inr: 0,
+  billing_interval: 'month',
+  invoice_limit: '',
+  featuresText: '',
+  is_active: true,
+  sort_order: 0,
+}
+
 export default function SuperAdminDashboard({ user, onOpenWorkspace, onLogout }) {
+  const [section, setSection] = useState('workspaces') // workspaces | plans
   const [workspaces, setWorkspaces] = useState([])
+  const [plans, setPlans] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [showPassword, setShowPassword] = useState(false)
   const [form, setForm] = useState(emptyForm)
+  const [planModalOpen, setPlanModalOpen] = useState(false)
+  const [planForm, setPlanForm] = useState(emptyPlanForm)
+  const [planError, setPlanError] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
   const refresh = async () => {
     setLoading(true)
-    const list = await listWorkspacesWithMeta()
-    setWorkspaces(list)
+    const [wsList, planList] = await Promise.all([listWorkspacesWithMeta(), listAllBillingPlans()])
+    setWorkspaces(wsList)
+    setPlans(planList)
     setLoading(false)
   }
 
@@ -106,10 +127,6 @@ export default function SuperAdminDashboard({ user, onOpenWorkspace, onLogout })
       setError('Workspace name is required.')
       return
     }
-    if (!editingId && (!form.adminEmail.trim() || !form.password)) {
-      setError('Admin email and login password are required to create a workspace admin user.')
-      return
-    }
     if (editingId) {
       await updateWorkspaceProfile(editingId, {
         business: {
@@ -131,7 +148,9 @@ export default function SuperAdminDashboard({ user, onOpenWorkspace, onLogout })
       }
       setNotice(
         result.confirmationNotice ||
-          `Workspace "${form.workspaceName.trim()}" created with admin user ${form.adminEmail.trim().toLowerCase()}.`
+          (form.password
+            ? `Workspace "${form.workspaceName.trim()}" created with admin user ${form.adminEmail.trim().toLowerCase()}.`
+            : `Workspace "${form.workspaceName.trim()}" created.`)
       )
     }
     setEditingId(null)
@@ -160,6 +179,59 @@ export default function SuperAdminDashboard({ user, onOpenWorkspace, onLogout })
     setWorkspaces(res.workspaces)
   }
 
+  const openNewPlanModal = () => {
+    setPlanForm({ ...emptyPlanForm, sort_order: plans.length })
+    setPlanError('')
+    setPlanModalOpen(true)
+  }
+
+  const openEditPlanModal = (plan) => {
+    setPlanForm({
+      id: plan.id,
+      name: plan.name || '',
+      description: plan.description || '',
+      price_inr: plan.price_inr ?? 0,
+      billing_interval: plan.billing_interval || 'month',
+      invoice_limit: plan.invoice_limit === null || plan.invoice_limit === undefined ? '' : String(plan.invoice_limit),
+      featuresText: Array.isArray(plan.features) ? plan.features.join('\n') : '',
+      is_active: plan.is_active !== false,
+      sort_order: plan.sort_order ?? 0,
+    })
+    setPlanError('')
+    setPlanModalOpen(true)
+  }
+
+  const handleSavePlan = async (event) => {
+    event.preventDefault()
+    if (!planForm.name.trim()) {
+      setPlanError('Plan name is required.')
+      return
+    }
+    const features = planForm.featuresText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+
+    const res = await saveBillingPlan({ ...planForm, features })
+    if (res.error) {
+      setPlanError(res.error)
+      return
+    }
+    setPlans(res.plans)
+    setPlanError('')
+    setPlanModalOpen(false)
+  }
+
+  const handleDeletePlan = async (plan) => {
+    if (!window.confirm(`Delete billing plan "${plan.name}"?`)) return
+    const res = await deleteBillingPlan(plan.id)
+    if (res.error) {
+      window.alert(res.error)
+      return
+    }
+    setPlans(res.plans)
+  }
+
   return (
     <div className="min-h-screen bg-[#eef5ec] text-ink">
       <header className="topbar">
@@ -183,8 +255,8 @@ export default function SuperAdminDashboard({ user, onOpenWorkspace, onLogout })
             <h1>User Workspaces</h1>
             <p className="muted">Live Supabase workspaces across the platform. Enter any workspace to manage invoices.</p>
           </div>
-          <button className="print-button" onClick={openNewModal}>
-            <Icon name="plus" size={16} /> New Workspace
+          <button className="print-button" onClick={section === 'plans' ? openNewPlanModal : openNewModal}>
+            <Icon name="plus" size={16} /> {section === 'plans' ? 'New Plan' : 'New Workspace'}
           </button>
         </div>
 
@@ -195,7 +267,7 @@ export default function SuperAdminDashboard({ user, onOpenWorkspace, onLogout })
           </div>
         )}
 
-        <div className="saas-kpis">
+        <div className="saas-kpis four-col">
           <div className="kpi-card">
             <span className="kpi-icon"><Icon name="building" size={18} /></span>
             <div>
@@ -217,9 +289,26 @@ export default function SuperAdminDashboard({ user, onOpenWorkspace, onLogout })
               <strong>{totalInvoices}</strong>
             </div>
           </div>
+          <div className="kpi-card">
+            <span className="kpi-icon"><Icon name="creditCard" size={18} /></span>
+            <div>
+              <small>Billing Plans</small>
+              <strong>{plans.length}</strong>
+            </div>
+          </div>
         </div>
 
-        <section className="editor-card saas-table-card">
+        <div className="saas-subnav">
+          <button className={section === 'workspaces' ? 'active' : ''} onClick={() => setSection('workspaces')}>
+            <Icon name="building" size={15} /> Workspaces ({workspaces.length})
+          </button>
+          <button className={section === 'plans' ? 'active' : ''} onClick={() => setSection('plans')}>
+            <Icon name="creditCard" size={15} /> Billing Plans ({plans.length})
+          </button>
+        </div>
+
+        {section === 'workspaces' && (
+          <section className="editor-card saas-table-card">
           <div className="saas-toolbar">
             <div className="saas-search">
               <Icon name="search" size={15} />
@@ -241,7 +330,7 @@ export default function SuperAdminDashboard({ user, onOpenWorkspace, onLogout })
                   <th>Contact</th>
                   <th>Plan</th>
                   <th>Status</th>
-                  <th className="num">Invoices</th>
+                  <th className="num">Invoice Quota</th>
                   <th>Created</th>
                   <th className="actions-col">Actions</th>
                 </tr>
@@ -278,7 +367,22 @@ export default function SuperAdminDashboard({ user, onOpenWorkspace, onLogout })
                           {ws.status}
                         </span>
                       </td>
-                      <td className="num"><strong>{ws.invoiceCount}</strong></td>
+                      <td className="num">
+                        <div className="quota-cell">
+                          <strong>
+                            {ws.invoiceCount} / {ws.invoiceLimit === null || ws.invoiceLimit === undefined ? '∞' : ws.invoiceLimit}
+                          </strong>
+                          {ws.invoiceLimit > 0 && (
+                            <div className="quota-bar">
+                              <i
+                                style={{
+                                  width: `${Math.min(100, Math.round((ws.invoiceCount / ws.invoiceLimit) * 100))}%`,
+                                }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      </td>
                       <td>{new Date(ws.createdAt).toLocaleDateString()}</td>
                       <td className="actions-col">
                         <div className="row-actions">
@@ -304,7 +408,67 @@ export default function SuperAdminDashboard({ user, onOpenWorkspace, onLogout })
               </tbody>
             </table>
           </div>
-        </section>
+          </section>
+        )}
+
+        {section === 'plans' && (
+          <section className="editor-card saas-table-card">
+            <div className="saas-toolbar">
+              <span className="saas-count">Supabase `billing_plans` ({plans.length})</span>
+              <button className="action-btn primary" onClick={openNewPlanModal}>
+                <Icon name="plus" size={14} /> Add Plan
+              </button>
+            </div>
+            <div className="saas-table-wrap">
+              <table className="saas-table">
+                <thead>
+                  <tr>
+                    <th>Plan</th>
+                    <th>Price</th>
+                    <th>Interval</th>
+                    <th className="num">Invoice Limit</th>
+                    <th>Status</th>
+                    <th className="actions-col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr><td colSpan="6" className="saas-empty">Loading billing plans from Supabase…</td></tr>
+                  ) : plans.length === 0 ? (
+                    <tr><td colSpan="6" className="saas-empty">No billing plans yet. Click <strong>Add Plan</strong> to create one.</td></tr>
+                  ) : (
+                    plans.map((p) => (
+                      <tr key={p.id}>
+                        <td>
+                          <div className="ws-cell">
+                            <strong>{p.name}</strong>
+                            <small>{p.description || '—'}</small>
+                          </div>
+                        </td>
+                        <td><strong>₹{Number(p.price_inr || 0).toLocaleString('en-IN')}</strong></td>
+                        <td>{p.billing_interval}</td>
+                        <td className="num">{p.invoice_limit === null || p.invoice_limit === undefined ? 'Unlimited' : p.invoice_limit}</td>
+                        <td>
+                          <span className={`status-pill ${p.is_active ? 'active' : 'suspended'}`}>
+                            {p.is_active ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                        <td className="actions-col">
+                          <div className="row-actions">
+                            <button className="action-btn subtle" onClick={() => openEditPlanModal(p)}>Edit</button>
+                            <button className="action-btn danger icon-only" onClick={() => handleDeletePlan(p)} title={`Delete ${p.name}`}>
+                              <Icon name="trash" size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
       </main>
 
       {modalOpen && (
@@ -401,7 +565,14 @@ export default function SuperAdminDashboard({ user, onOpenWorkspace, onLogout })
                       value={form.planId}
                       onChange={(v) => setForm((f) => ({ ...f, planId: v }))}
                     >
-                      {Object.values(PLAN_LIMITS).map((p) => (
+                      {(plans.length > 0
+                        ? plans.map((p) => ({
+                            id: p.name.toLowerCase(),
+                            name: p.name,
+                            price: `₹${Number(p.price_inr || 0)}/${p.billing_interval || 'month'}`,
+                          }))
+                        : Object.values(PLAN_LIMITS)
+                      ).map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name} ({p.price})
                         </option>
@@ -416,6 +587,100 @@ export default function SuperAdminDashboard({ user, onOpenWorkspace, onLogout })
                 <div className="modal-actions">
                   <button type="button" className="modal-cancel" onClick={() => setModalOpen(false)}>Cancel</button>
                   <button type="submit" className="modal-done">{editingId ? 'Save Changes' : 'Create Workspace'}</button>
+                </div>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {planModalOpen && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && setPlanModalOpen(false)}>
+          <section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="plan-modal-title">
+            <div className="modal-header">
+              <div>
+                <p className="eyebrow">SUBSCRIPTION CATALOG</p>
+                <h2 id="plan-modal-title">{planForm.id ? 'Edit Billing Plan' : 'New Billing Plan'}</h2>
+                <p>Configure plan pricing, invoice quota, and features in Supabase.</p>
+              </div>
+              <button className="modal-close" onClick={() => setPlanModalOpen(false)} aria-label="Close modal">
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleSavePlan}>
+              <div className="settings-modal-body">
+                <div className="modal-section">
+                  <div className="form-grid">
+                    <Field
+                      label="Plan name"
+                      placeholder="e.g. Starter"
+                      value={planForm.name}
+                      onChange={(v) => setPlanForm((f) => ({ ...f, name: v }))}
+                    />
+                    <Field
+                      label="Price (INR)"
+                      type="number"
+                      placeholder="e.g. 299"
+                      value={planForm.price_inr}
+                      onChange={(v) => setPlanForm((f) => ({ ...f, price_inr: v }))}
+                    />
+                    <SelectField
+                      label="Billing interval"
+                      value={planForm.billing_interval}
+                      onChange={(v) => setPlanForm((f) => ({ ...f, billing_interval: v }))}
+                    >
+                      <option value="month">Monthly</option>
+                      <option value="year">Yearly</option>
+                      <option value="one_time">One-time</option>
+                    </SelectField>
+                    <Field
+                      label="Invoice limit (blank = unlimited)"
+                      type="number"
+                      placeholder="Unlimited"
+                      value={planForm.invoice_limit}
+                      onChange={(v) => setPlanForm((f) => ({ ...f, invoice_limit: v }))}
+                    />
+                    <Field
+                      label="Description"
+                      placeholder="Short summary for pricing card"
+                      value={planForm.description}
+                      onChange={(v) => setPlanForm((f) => ({ ...f, description: v }))}
+                    />
+                    <Field
+                      label="Sort order"
+                      type="number"
+                      value={planForm.sort_order}
+                      onChange={(v) => setPlanForm((f) => ({ ...f, sort_order: v }))}
+                    />
+                  </div>
+                  <label className="notes-editor" style={{ marginTop: 14 }}>
+                    <span>Features (one per line)</span>
+                    <textarea
+                      rows="4"
+                      placeholder={'Unlimited invoices\nCustom rubber stamp\nPublic shareable links'}
+                      value={planForm.featuresText}
+                      onChange={(e) => setPlanForm((f) => ({ ...f, featuresText: e.target.value }))}
+                    />
+                  </label>
+                  <label className="tax-toggle" style={{ margin: '14px 0 0' }}>
+                    <input
+                      type="checkbox"
+                      checked={planForm.is_active}
+                      onChange={(e) => setPlanForm((f) => ({ ...f, is_active: e.target.checked }))}
+                    />
+                    <span>
+                      <strong>Active plan</strong>
+                      <small>Visible to workspaces when active</small>
+                    </span>
+                  </label>
+                  {planError && <p className="login-error" style={{ marginTop: 14 }}>{planError}</p>}
+                </div>
+              </div>
+              <div className="modal-footer">
+                <span>Saved to Supabase `billing_plans`.</span>
+                <div className="modal-actions">
+                  <button type="button" className="modal-cancel" onClick={() => setPlanModalOpen(false)}>Cancel</button>
+                  <button type="submit" className="modal-done">{planForm.id ? 'Save Plan' : 'Create Plan'}</button>
                 </div>
               </div>
             </form>

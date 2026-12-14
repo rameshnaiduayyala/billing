@@ -44,7 +44,7 @@ create table if not exists public.invoice_adjustments (
 
 create table if not exists public.workspace_subscriptions (
   workspace_id uuid primary key references public.workspaces(id) on delete cascade,
-  plan_id text not null default 'free' check (plan_id in ('free', 'starter', 'business')),
+  plan_id text not null default 'free',
   razorpay_subscription_id text unique,
   status text not null default 'active' check (status in ('active', 'pending', 'halted', 'cancelled', 'expired')),
   current_period_start timestamptz,
@@ -52,6 +52,8 @@ create table if not exists public.workspace_subscriptions (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.workspace_subscriptions drop constraint if exists workspace_subscriptions_plan_id_check;
 
 create table if not exists public.workspace_usage (
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
@@ -103,6 +105,8 @@ drop policy if exists "platform admins can read own role" on public.platform_adm
 create policy "platform admins can read own role" on public.platform_admins for select using (user_id = auth.uid());
 drop policy if exists "everyone can read active billing plans" on public.billing_plans;
 create policy "everyone can read active billing plans" on public.billing_plans for select using (is_active = true);
+drop policy if exists "platform admins can manage billing plans" on public.billing_plans;
+create policy "platform admins can manage billing plans" on public.billing_plans for all using (public.is_platform_admin()) with check (public.is_platform_admin());
 drop policy if exists "members can read own payments" on public.razorpay_payments;
 create policy "members can read own payments" on public.razorpay_payments for select using (public.is_workspace_member(workspace_id));
 
