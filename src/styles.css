@@ -762,3 +762,223 @@ body { background:#eef5ec; }
   color: #6c8470;
 }
 .login-hint b { color: #183d2a; font-weight: 600; }
+
+/* SaaS Multi-Tenant Console & Workspace Views */
+.impersonation-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 36px;
+  background: #143622;
+  color: #e6f4e6;
+  font-size: 12px;
+}
+.impersonation-bar span { display: flex; align-items: center; gap: 8px; }
+.impersonation-bar strong { color: #fff; font-weight: 700; }
+.impersonation-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.impersonation-bar button:hover { background: rgba(255, 255, 255, 0.2); }
+
+.role-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #edf6ed;
+  border: 1px solid #cce0cb;
+  color: #245c35;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.role-pill.super {
+  background: #183d2a;
+  border-color: #183d2a;
+  color: #fff;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 9.5px;
+}
+.user-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f5fbf4;
+  border: 1px solid #d4e3d3;
+  color: #46634b;
+  font-size: 12px;
+  font-weight: 500;
+}
+.back-invoices-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  margin-right: 4px;
+  border: 1px solid #d0e3ce;
+  border-radius: 8px;
+  background: #fff;
+  color: #2b5d37;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.back-invoices-btn:hover { background: #f2faf1; border-color: #7eb287; }
+
+.saas-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 30px 36px 80px;
+}
+.saas-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.kpi-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  background: #fff;
+  border: 1px solid #d5e3d4;
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(32, 72, 40, 0.04);
+}
+.kpi-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #e9f5e8;
+  color: #245c35;
+}
+.kpi-card small, .kpi-card strong { display: block; }
+.kpi-card small { font-size: 11.5px; color: #6c8470; font-weight: 600; }
+.kpi-card strong { font: 800 22px Manrope, sans-serif; color: #173c28; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+.saas-table-card { padding: 0; overflow: hidden; }
+.saas-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #e3ede2;
+}
+.saas-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  max-width: 380px;
+  padding: 0 12px;
+  min-height: 38px;
+  border: 1px solid #cfe0ce;
+  border-radius: 9px;
+  background: #fafdf9;
+  color: #6b856f;
+}
+.saas-search:focus-within { border-color: #2f7d4a; background: #fff; box-shadow: 0 0 0 3px rgba(47, 125, 74, 0.14); }
+.saas-search input { flex: 1; border: 0; outline: 0; background: transparent; color: #183d2a; font-size: 12.5px; }
+.saas-count { font-size: 12px; color: #6c8470; font-weight: 600; }
+
+.saas-table-wrap { overflow-x: auto; }
+.saas-table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+.saas-table th {
+  padding: 12px 18px;
+  background: #f6fbf5;
+  border-bottom: 1px solid #e3ede2;
+  color: #5d7861;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.saas-table td {
+  padding: 14px 18px;
+  border-bottom: 1px solid #edf3ec;
+  color: #2b4731;
+  font-size: 12.5px;
+  vertical-align: middle;
+}
+.saas-table tbody tr:last-child td { border-bottom: 0; }
+.saas-table tbody tr:hover { background: #fafdf9; }
+.saas-table .num { text-align: right; }
+.saas-table .actions-col { text-align: right; }
+.ws-cell strong, .ws-cell small { display: block; }
+.ws-cell strong { color: #173c28; font-weight: 600; }
+.ws-cell small { color: #718975; font-size: 11px; margin-top: 2px; }
+
+.status-pill {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.status-pill.active { background: #e6f6e6; color: #1d6b34; }
+.status-pill.suspended { background: #fef2f2; color: #b91c1c; }
+
+.status-select {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #d0e3ce;
+  font-size: 11px;
+  font-weight: 700;
+  outline: none;
+  cursor: pointer;
+}
+.status-select.draft { background: #f8fafc; color: #475569; border-color: #cbd5e1; }
+.status-select.issued { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.status-select.paid { background: #e6f6e6; color: #1d6b34; border-color: #bbf7d0; }
+
+.row-actions { display: inline-flex; align-items: center; gap: 7px; }
+.action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.15s ease;
+}
+.action-btn.primary { border: 0; background: #245c35; color: #fff; }
+.action-btn.primary:hover { background: #1b4929; }
+.action-btn.subtle { border: 1px solid #cfe0ce; background: #fff; color: #2b5d37; }
+.action-btn.subtle:hover { background: #f2faf1; border-color: #82b087; }
+.action-btn.icon-only { padding: 7px; border: 1px solid #e1ece0; background: #fff; color: #5c7560; }
+.action-btn.icon-only:hover { background: #f2faf1; color: #183d2a; }
+.action-btn.danger:hover { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
+
+.inv-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: #1f6b37;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+.inv-link:hover { text-decoration: underline; }
+.saas-empty { text-align: center; padding: 36px 18px !important; color: #6c8470; }
+
+@media (max-width: 850px) {
+  .saas-shell, .impersonation-bar { padding-left: 20px; padding-right: 20px; }
+  .saas-kpis { grid-template-columns: 1fr; }
+}
