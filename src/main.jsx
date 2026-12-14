@@ -15,8 +15,8 @@ import TemplatePicker from './components/TemplatePicker'
 import NotesEditor from './components/NotesEditor'
 import InvoiceOptionsEditor from './components/InvoiceOptionsEditor'
 import AuthGate from './components/AuthGate'
-import LoginPage from './components/LoginPage'
 import AdminPage from './components/AdminPage'
+import { supabase } from './lib/supabase'
 import { lineAmount } from './calculations'
 import html2pdf from 'html2pdf.js'
 
@@ -29,14 +29,6 @@ const today = new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit',
 function App() {
   const location = useLocation()
   const navigate = useNavigate()
-  const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('greenleaf_auth_user')
-      return saved ? JSON.parse(saved) : null
-    } catch {
-      return null
-    }
-  })
   const [business, setBusiness] = useState({ name: '', contact: '', address: '', email: '', phone: '', tax: '0%' })
   const [client, setClient] = useState({ name: 'Avery & Co.', address: '1804 N Williams Ave\nPortland, OR 97227', email: 'avery@averyandco.com' })
   const [meta, setMeta] = useState({ number: 'INV-2024-018', date: today, due: 'Due on receipt', currency: 'INR' })
@@ -75,17 +67,7 @@ function App() {
   const renameColumn = (column) => { const next = window.prompt('Rename this column', column.label); if (next?.trim()) setColumns((old) => old.map((item) => item.id === column.id ? { ...item, label: next.trim() } : item)) }
   const removeColumn = (id) => { if (columns.length <= 1 || ['item', 'qty', 'rate'].includes(id)) return; setColumns((old) => old.filter((column) => column.id !== id)) }
   const onLogo = (e) => { const file = e.target.files?.[0]; if (file) setLogo(URL.createObjectURL(file)) }
-  const login = (nextUser) => {
-    localStorage.setItem('greenleaf_auth_user', JSON.stringify(nextUser))
-    setUser(nextUser)
-    navigate('/')
-  }
-  const logout = () => {
-    localStorage.removeItem('greenleaf_auth_user')
-    setUser(null)
-    navigate('/')
-  }
-  if (!user) return <LoginPage onLogin={login} />
+  const logout = () => supabase?.auth.signOut()
   if (location.pathname === '/admin') return <AdminPage business={business} clients={[client]} onBack={() => navigate('/')} />
   const downloadPdf = () => {
     navigate('/preview')
@@ -97,7 +79,7 @@ function App() {
   }
 
   return <div className="min-h-screen bg-[#f5f7f2] text-ink">
-    <header className="topbar"><div className="brand"><span className="brand-mark"><Icon name="leaf" size={20} /></span><span>Invoice Generator</span></div><div className="top-actions"><span className="saved"><i /> Saved</span><button className="admin-link" onClick={() => navigate('/admin')}>Admin</button><button className="icon-button" aria-label="Open business settings" onClick={() => setSettingsSection('all')}><Icon name="settings" size={18} /></button><button className="icon-button" aria-label="Sign out" title={`Sign out (${user.email})`} onClick={logout}><Icon name="logOut" size={17} /></button><button className="print-button" onClick={downloadPdf}><Icon name="download" size={16} /> Download PDF</button></div></header>
+    <header className="topbar"><div className="brand"><span className="brand-mark"><Icon name="leaf" size={20} /></span><span>Invoice Generator</span></div><div className="top-actions"><span className="saved"><i /> Saved</span><button className="admin-link" onClick={() => navigate('/admin')}>Admin</button><button className="icon-button" aria-label="Open business settings" onClick={() => setSettingsSection('all')}><Icon name="settings" size={18} /></button><button className="icon-button" aria-label="Sign out" title="Sign out" onClick={logout}><Icon name="logOut" size={17} /></button><button className="print-button" onClick={downloadPdf}><Icon name="download" size={16} /> Download PDF</button></div></header>
     <div className="workspace-tabs" role="tablist" aria-label="Invoice workspace"><button className={activeTab === 'edit' ? 'active' : ''} onClick={() => navigate('/')} role="tab" aria-selected={activeTab === 'edit'}><span className="tab-number">01</span><strong>Edit invoice</strong></button><button className={activeTab === 'preview' ? 'active' : ''} onClick={() => navigate('/preview')} role="tab" aria-selected={activeTab === 'preview'}><span className="tab-number">02</span><strong>Preview invoice</strong></button></div>
     <main className={`app-shell ${activeTab === 'preview' ? 'preview-mode' : 'edit-mode'}`}>
       {activeTab === 'edit' ? <section className="editor-column"><div className="page-intro"><h1>Line items</h1></div>
