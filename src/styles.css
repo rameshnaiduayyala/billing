@@ -1005,6 +1005,7 @@ body { background:#eef5ec; }
   gap: 8px;
   margin-bottom: 16px;
 }
+.saas-subnav a,
 .saas-subnav button {
   display: inline-flex;
   align-items: center;
@@ -1016,10 +1017,13 @@ body { background:#eef5ec; }
   color: #55705a;
   font-size: 12px;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
   transition: 0.15s ease;
 }
+.saas-subnav a:hover,
 .saas-subnav button:hover { background: #fff; border-color: #8ab88d; color: #183d2a; }
+.saas-subnav a.active,
 .saas-subnav button.active {
   background: #fff;
   border-color: #2f7d4a;
