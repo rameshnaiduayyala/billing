@@ -1,0 +1,56 @@
+create extension if not exists "pgcrypto";
+
+create table if not exists public.workspaces (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  name text not null default 'My workspace',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.workspace_members (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  role text not null default 'member' check (role in ('owner', 'admin', 'member')),
+  created_at timestamptz not null default now(),
+  primary key (workspace_id, user_id)
+);
+
+create table if not exists public.business_settings (
+  workspace_id uuid primary key references public.workspaces(id) on delete cascade,
+  name text not null default '', contact text default '', address text default '', email text default '', phone text default '', tax_rate numeric(5,2) not null default 0, logo_path text, updated_at timestamptz not null default now()
+);
+
+create table if not exists public.clients (
+  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.workspaces(id) on delete cascade, name text not null, email text default '', address text default '', created_at timestamptz not null default now()
+);
+
+create table if not exists public.invoices (
+  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.workspaces(id) on delete cascade, client_id uuid references public.clients(id) on delete set null, invoice_number text not null, issue_date date, payment_terms text default 'Due on receipt', currency text not null default 'INR', status text not null default 'draft' check (status in ('draft', 'sent', 'paid', 'cancelled')), tax_enabled boolean not null default false, tax_rate numeric(5,2) not null default 0, discount numeric(12,2) not null default 0, notes text default '', template text not null default 'forest', created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+);
+
+create table if not exists public.invoice_items (
+  id uuid primary key default gen_random_uuid(), invoice_id uuid not null references public.invoices(id) on delete cascade, sort_order integer not null default 0, values jsonb not null default '{}'::jsonb
+);
+
+create table if not exists public.invoice_adjustments (
+  id uuid primary key default gen_random_uuid(), invoice_id uuid not null references public.invoices(id) on delete cascade, kind text not null check (kind in ('charge', 'advance')), label text default '', details text default '', adjustment_date date, amount numeric(12,2) not null default 0
+);
+
+alter table public.workspaces enable row level security;
+alter table public.workspace_members enable row level security;
+alter table public.business_settings enable row level security;
+alter table public.clients enable row level security;
+alter table public.invoices enable row level security;
+alter table public.invoice_items enable row level security;
+alter table public.invoice_adjustments enable row level security;
+
+create or replace function public.is_workspace_member(target_workspace uuid) returns boolean language sql security definer set search_path = public as $$ select exists (select 1 from public.workspace_members where workspace_id = target_workspace and user_id = auth.uid()); $$;
+
+create policy "workspace members can read workspaces" on public.workspaces for select using (owner_id = auth.uid() or public.is_workspace_member(id));
+create policy "owners can manage workspaces" on public.workspaces for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+create policy "members can read memberships" on public.workspace_members for select using (user_id = auth.uid() or public.is_workspace_member(workspace_id));
+create policy "members can manage business settings" on public.business_settings for all using (public.is_workspace_member(workspace_id)) with check (public.is_workspace_member(workspace_id));
+create policy "members can manage clients" on public.clients for all using (public.is_workspace_member(workspace_id)) with check (public.is_workspace_member(workspace_id));
+create policy "members can manage invoices" on public.invoices for all using (public.is_workspace_member(workspace_id)) with check (public.is_workspace_member(workspace_id));
+create policy "members can manage invoice items" on public.invoice_items for all using (exists (select 1 from public.invoices i where i.id = invoice_id and public.is_workspace_member(i.workspace_id))) with check (exists (select 1 from public.invoices i where i.id = invoice_id and public.is_workspace_member(i.workspace_id)));
+create policy "members can manage invoice adjustments" on public.invoice_adjustments for all using (exists (select 1 from public.invoices i where i.id = invoice_id and public.is_workspace_member(i.workspace_id))) with check (exists (select 1 from public.invoices i where i.id = invoice_id and public.is_workspace_member(i.workspace_id)));

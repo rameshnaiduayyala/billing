@@ -1,25 +1,24 @@
 import React, { useState } from 'react'
 import Icon from './Icon'
 
-export default function LoginPage({ onLogin }) {
+export default function LoginPage({ onLogin, onSignUp }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [mode, setMode] = useState('login')
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
     const trimmedEmail = email.trim().toLowerCase()
     if (!trimmedEmail || !password) {
       setError('Please enter both email and password.')
       return
     }
-    if (trimmedEmail !== 'techrammy@gmail.com' || password !== '123456') {
-      setError('Invalid email or password.')
-      return
-    }
     setError('')
-    onLogin({ email: trimmedEmail, name: 'Admin' })
+    const action = mode === 'signup' ? onSignUp : onLogin
+    const { error: authError } = await action(trimmedEmail, password)
+    if (authError) setError(authError.message)
   }
 
   return (
@@ -36,7 +35,7 @@ export default function LoginPage({ onLogin }) {
         </div>
 
         <div className="login-header">
-          <h1>Sign in to your account</h1>
+          <h1>{mode === 'signup' ? 'Create your account' : 'Sign in to your account'}</h1>
           <p>Access invoice builder, client records, and PDF exports.</p>
         </div>
 
@@ -80,9 +79,10 @@ export default function LoginPage({ onLogin }) {
           {error && <p className="login-error">{error}</p>}
 
           <button type="submit" className="login-submit">
-            Sign in to workspace
+            {mode === 'signup' ? 'Create workspace account' : 'Sign in to workspace'}
             <Icon name="arrowRight" size={16} />
           </button>
+          <button type="button" className="login-mode-toggle" onClick={() => { setMode((current) => current === 'login' ? 'signup' : 'login'); setError('') }}>{mode === 'signup' ? 'Already have an account? Sign in' : 'New here? Create an account'}</button>
         </form>
       </div>
     </div>

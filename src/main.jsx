@@ -14,6 +14,7 @@ import AdvancePaymentsEditor from './components/AdvancePaymentsEditor'
 import TemplatePicker from './components/TemplatePicker'
 import NotesEditor from './components/NotesEditor'
 import InvoiceOptionsEditor from './components/InvoiceOptionsEditor'
+import AuthGate from './components/AuthGate'
 import LoginPage from './components/LoginPage'
 import { lineAmount } from './calculations'
 import html2pdf from 'html2pdf.js'
@@ -109,4 +110,4 @@ function App() {
   </div>
 }
 
-createRoot(document.getElementById('root')).render(<BrowserRouter><App /></BrowserRouter>)
+createRoot(document.getElementById('root')).render(<BrowserRouter><AuthGate><App /></AuthGate></BrowserRouter>)
