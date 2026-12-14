@@ -54,10 +54,39 @@ create table if not exists public.workspace_usage (
   primary key (workspace_id, usage_month)
 );
 
+create table if not exists public.billing_plans (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  description text default '',
+  price_inr numeric(12,2) not null default 0,
+  billing_interval text not null default 'month' check (billing_interval in ('month', 'year', 'one_time')),
+  invoice_limit integer,
+  features jsonb not null default '[]'::jsonb,
+  is_active boolean not null default true,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.razorpay_payments (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  plan_id uuid references public.billing_plans(id) on delete set null,
+  razorpay_order_id text unique not null,
+  razorpay_payment_id text unique,
+  amount_inr numeric(12,2) not null,
+  status text not null default 'created' check (status in ('created', 'authorized', 'captured', 'failed', 'refunded')),
+  created_at timestamptz not null default now(),
+  paid_at timestamptz
+);
+
 alter table public.workspace_subscriptions enable row level security;
 alter table public.workspace_usage enable row level security;
+alter table public.billing_plans enable row level security;
+alter table public.razorpay_payments enable row level security;
 create policy "members can read subscriptions" on public.workspace_subscriptions for select using (public.is_workspace_member(workspace_id));
 create policy "members can read usage" on public.workspace_usage for select using (public.is_workspace_member(workspace_id));
+create policy "everyone can read active billing plans" on public.billing_plans for select using (is_active = true);
+create policy "members can read own payments" on public.razorpay_payments for select using (public.is_workspace_member(workspace_id));
 
 alter table public.workspaces enable row level security;
 alter table public.workspace_members enable row level security;
