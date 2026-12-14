@@ -16,6 +16,7 @@ import NotesEditor from './components/NotesEditor'
 import InvoiceOptionsEditor from './components/InvoiceOptionsEditor'
 import AuthGate from './components/AuthGate'
 import LoginPage from './components/LoginPage'
+import AdminPage from './components/AdminPage'
 import { lineAmount } from './calculations'
 import html2pdf from 'html2pdf.js'
 
@@ -85,6 +86,7 @@ function App() {
     navigate('/')
   }
   if (!user) return <LoginPage onLogin={login} />
+  if (location.pathname === '/admin') return <AdminPage business={business} clients={[client]} onBack={() => navigate('/')} />
   const downloadPdf = () => {
     navigate('/preview')
     window.setTimeout(() => {
@@ -95,7 +97,7 @@ function App() {
   }
 
   return <div className="min-h-screen bg-[#f5f7f2] text-ink">
-    <header className="topbar"><div className="brand"><span className="brand-mark"><Icon name="leaf" size={20} /></span><span>Invoice Generator</span></div><div className="top-actions"><span className="saved"><i /> Saved</span><button className="icon-button" aria-label="Open business settings" onClick={() => setSettingsSection('all')}><Icon name="settings" size={18} /></button><button className="icon-button" aria-label="Sign out" title={`Sign out (${user.email})`} onClick={logout}><Icon name="logOut" size={17} /></button><button className="print-button" onClick={downloadPdf}><Icon name="download" size={16} /> Download PDF</button></div></header>
+    <header className="topbar"><div className="brand"><span className="brand-mark"><Icon name="leaf" size={20} /></span><span>Invoice Generator</span></div><div className="top-actions"><span className="saved"><i /> Saved</span><button className="admin-link" onClick={() => navigate('/admin')}>Admin</button><button className="icon-button" aria-label="Open business settings" onClick={() => setSettingsSection('all')}><Icon name="settings" size={18} /></button><button className="icon-button" aria-label="Sign out" title={`Sign out (${user.email})`} onClick={logout}><Icon name="logOut" size={17} /></button><button className="print-button" onClick={downloadPdf}><Icon name="download" size={16} /> Download PDF</button></div></header>
     <div className="workspace-tabs" role="tablist" aria-label="Invoice workspace"><button className={activeTab === 'edit' ? 'active' : ''} onClick={() => navigate('/')} role="tab" aria-selected={activeTab === 'edit'}><span className="tab-number">01</span><strong>Edit invoice</strong></button><button className={activeTab === 'preview' ? 'active' : ''} onClick={() => navigate('/preview')} role="tab" aria-selected={activeTab === 'preview'}><span className="tab-number">02</span><strong>Preview invoice</strong></button></div>
     <main className={`app-shell ${activeTab === 'preview' ? 'preview-mode' : 'edit-mode'}`}>
       {activeTab === 'edit' ? <section className="editor-column"><div className="page-intro"><h1>Line items</h1></div>
