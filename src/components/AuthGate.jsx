@@ -16,6 +16,6 @@ export default function AuthGate({ children }) {
 
   if (!isSupabaseConfigured) return children
   if (loading) return <div className="auth-loading">Loading your workspace…</div>
-  if (!session) return <LoginPage onLogin={(email, password) => supabase.auth.signInWithPassword({ email, password })} onSignUp={(email, password) => supabase.auth.signUp({ email, password })} />
+  if (!session) return <LoginPage onLogin={(email, password) => supabase.auth.signInWithPassword({ email, password })} onSignUp={(email, password) => supabase.auth.signUp({ email, password })} onResendConfirmation={(email) => supabase.auth.resend({ type: 'signup', email })} />
   return <>{children}</>
 }

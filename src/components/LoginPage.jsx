@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react'
 import Icon from './Icon'
 
-export default function LoginPage({ onLogin, onSignUp }) {
+export default function LoginPage({ onLogin, onSignUp, onResendConfirmation }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [mode, setMode] = useState('login')
   const [retryAfter, setRetryAfter] = useState(0)
+  const [canResend, setCanResend] = useState(false)
 
   useEffect(() => {
     if (!retryAfter) return undefined
@@ -23,10 +24,14 @@ export default function LoginPage({ onLogin, onSignUp }) {
       return
     }
     setError('')
+    setCanResend(false)
     const action = mode === 'signup' ? onSignUp : onLogin
     const { data, error: authError } = await action(trimmedEmail, password)
     if (authError) {
-      if (authError.code === 'over_email_send_rate_limit') {
+      if (authError.code === 'email_not_confirmed') {
+        setCanResend(true)
+        setError('Please confirm your email before signing in. Check your inbox and spam folder.')
+      } else if (authError.code === 'over_email_send_rate_limit') {
         setRetryAfter(40)
         setError('For security, Supabase requires you to wait before requesting another email.')
       } else setError(authError.code === 'invalid_credentials' ? 'No matching account found. Choose “Create an account” below, or check your password.' : authError.message)
@@ -91,6 +96,7 @@ export default function LoginPage({ onLogin, onSignUp }) {
           </label>
 
           {error && <p className="login-error">{error}</p>}
+          {canResend && <button type="button" className="login-mode-toggle" onClick={async () => { const { error: resendError } = await onResendConfirmation(email.trim().toLowerCase()); setError(resendError ? resendError.message : 'Confirmation email sent. Check your inbox.') }}>{`Resend confirmation email`}</button>}
 
           <button type="submit" className="login-submit" disabled={retryAfter > 0}>
             {retryAfter > 0 ? `Try again in ${retryAfter}s` : mode === 'signup' ? 'Create workspace account' : 'Sign in to workspace'}
