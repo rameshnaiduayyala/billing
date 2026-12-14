@@ -17,8 +17,12 @@ export default function LoginPage({ onLogin, onSignUp }) {
     }
     setError('')
     const action = mode === 'signup' ? onSignUp : onLogin
-    const { error: authError } = await action(trimmedEmail, password)
-    if (authError) setError(authError.message)
+    const { data, error: authError } = await action(trimmedEmail, password)
+    if (authError) {
+      setError(authError.code === 'invalid_credentials' ? 'No matching account found. Choose “Create an account” below, or check your password.' : authError.message)
+      return
+    }
+    if (mode === 'signup' && !data?.session) setError('Account created. Check your email to confirm your account, then sign in.')
   }
 
   return (
