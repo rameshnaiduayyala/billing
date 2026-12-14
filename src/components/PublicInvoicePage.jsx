@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { exportInvoicePdf } from '../pdfExport'
+import DownloadInvoiceButton from './DownloadInvoiceButton'
 import Icon from './Icon'
 import InvoicePreview from './InvoicePreview'
 import { lineAmount } from '../calculations'
@@ -68,9 +68,6 @@ export default function PublicInvoicePage() {
   const grandTotal = taxableSubtotal + tax - Number(discount || 0)
   const total = grandTotal - advancesTotal
 
-  const downloadPdf = () => {
-    exportInvoicePdf('invoice-preview', `${meta.number || 'invoice'}.pdf`)
-  }
 
   return (
     <div className="min-h-screen bg-[#eef5ec] text-ink">
@@ -84,9 +81,7 @@ export default function PublicInvoicePage() {
           <span className={`status-pill ${invoice.status === 'paid' ? 'active' : ''}`}>
             {(invoice.status || 'draft').toUpperCase()}
           </span>
-          <button className="print-button" onClick={downloadPdf}>
-            <Icon name="download" size={16} /> Download PDF
-          </button>
+          <DownloadInvoiceButton number={meta.number} />
         </div>
       </header>
       <main className="app-shell preview-mode">

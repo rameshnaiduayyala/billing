@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { exportInvoicePdf } from '../../pdfExport'
+import DownloadInvoiceButton from '../../components/DownloadInvoiceButton'
 import AppShellLayout from '../../layouts/AppShellLayout'
 import Icon from '../../components/Icon'
 import EditorCard from '../../components/EditorCard'
@@ -221,12 +221,6 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
     patchInvoice({ columns: columns.filter((column) => column.id !== id) })
   }
 
-  const downloadPdf = () => {
-    navigate(`/w/${workspaceId}/invoices/${invoiceId}/preview`)
-    window.setTimeout(() => {
-      exportInvoicePdf('invoice-preview', `${meta.number || 'invoice'}.pdf`)
-    }, 180)
-  }
 
   return (
     <AppShellLayout
@@ -290,7 +284,7 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
           </button>
           <button className="icon-button" aria-label="Open business settings" onClick={() => setSettingsSection('all')}><Icon name="settings" size={18} /></button>
           <button className="icon-button" aria-label="Sign out" title={`Sign out (${user.email})`} onClick={onLogout}><Icon name="logOut" size={17} /></button>
-          <button className="print-button" onClick={downloadPdf}><Icon name="download" size={16} /> Download PDF</button>
+          <DownloadInvoiceButton number={meta.number} />
         </>
       }
     >
@@ -304,7 +298,7 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
       </div>
 
       <main className={`app-shell ${activeTab === 'preview' ? 'preview-mode' : 'edit-mode'}`}>
-        {activeTab === 'edit' ? (
+        {activeTab === 'edit' && (
           <section className="editor-column">
             <div className="page-intro"><h1>Line items</h1></div>
             <div className="edit-shortcuts">
@@ -320,14 +314,13 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
             <EditorCard title="Notes"><NotesEditor value={notes} onChange={(val) => patchInvoice({ notes: val })} /></EditorCard>
             <EditorCard title="Invoice options"><InvoiceOptionsEditor options={options} update={updateOption} /></EditorCard>
           </section>
-        ) : (
-          <aside className="preview-column">
+        )}
+          <aside className={activeTab === 'preview' ? 'preview-column' : 'hidden'}>
             <TemplatePicker value={template} onChange={(val) => patchInvoice({ template: val })} />
             <div className="preview-label"><span>LIVE PREVIEW</span><span>A4 · {meta.currency}</span></div>
             <InvoicePreview business={business} client={client} meta={meta} columns={columns} items={items} logo={logo} charges={charges} advances={advances} notes={notes} options={options} subtotal={subtotal} chargesTotal={chargesTotal} advancesTotal={advancesTotal} grandTotal={grandTotal} tax={tax} taxEnabled={taxEnabled} discount={discount} total={total} money={money} calculationMode={calculationMode} template={template} />
             <p className="preview-hint"><span>TIP</span> Your invoice is ready to share. Print it or save as a PDF.</p>
           </aside>
-        )}
       </main>
 
       {activeTab === 'edit' && (
