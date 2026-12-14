@@ -217,7 +217,7 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
     if (next?.trim()) patchInvoice({ columns: columns.map((item) => (item.id === column.id ? { ...item, label: next.trim() } : item)) })
   }
   const removeColumn = (id) => {
-    if (columns.length <= 1 || ['item', 'qty', 'rate'].includes(id)) return
+    if (columns.length <= 1 || ['item', 'tax'].includes(id)) return
     patchInvoice({ columns: columns.filter((column) => column.id !== id) })
   }
 
