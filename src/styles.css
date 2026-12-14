@@ -1211,3 +1211,74 @@ body { background:#eef5ec; }
   border-radius: 999px;
   background: #2f7d4a;
 }
+
+/* Enterprise PDF & Bank Grid Polish */
+.invoice-paper .invoice-bottom,
+.invoice-paper .invoice-notes,
+.invoice-paper .invoice-bank,
+.invoice-paper .invoice-terms,
+.invoice-paper .invoice-signature {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.invoice-paper .bank-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 24px;
+  margin-top: 8px;
+  font-size: 9.5px;
+  color: #1e293b;
+}
+.invoice-paper .bank-grid > div {
+  display: flex;
+  gap: 8px;
+}
+.invoice-paper .bank-grid b {
+  width: 82px;
+  flex-shrink: 0;
+  color: #64748b;
+  font-weight: 600;
+}
+.invoice-paper {
+  display: flex;
+  flex-direction: column;
+  min-height: 1020px;
+}
+.invoice-paper .paper-footer {
+  margin-top: auto;
+  padding-top: 16px;
+}
+.invoice-paper .invoice-title strong {
+  display: block;
+  margin-top: 6px;
+  padding: 0;
+  background: transparent;
+  line-height: 1.25;
+}
+.invoice-paper .invoice-table th {
+  padding: 10px 12px 12px;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+.invoice-paper .invoice-table td {
+  padding: 11px 12px 13px;
+  line-height: 1.3;
+  vertical-align: middle;
+}
+.invoice-paper[class*="template-"] .totals .total-row {
+  padding: 11px 16px 14px;
+}
+.invoice-paper .totals .total-row span,
+.invoice-paper .totals .total-row strong {
+  line-height: 1.15;
+}
+.invoice-paper .invoice-table {
+  overflow: visible;
+}
+.invoice-paper .invoice-table thead {
+  display: table-header-group;
+}
+.invoice-paper .invoice-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}

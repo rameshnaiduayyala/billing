@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import html2pdf from 'html2pdf.js'
+import { exportInvoicePdf } from '../../pdfExport'
 import AppShellLayout from '../../layouts/AppShellLayout'
 import Icon from '../../components/Icon'
 import EditorCard from '../../components/EditorCard'
@@ -224,18 +224,7 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
   const downloadPdf = () => {
     navigate(`/w/${workspaceId}/invoices/${invoiceId}/preview`)
     window.setTimeout(() => {
-      const el = document.getElementById('invoice-preview')
-      if (!el) return
-      html2pdf()
-        .set({
-          margin: 0,
-          filename: `${meta.number || 'invoice'}.pdf`,
-          image: { type: 'jpeg', quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        })
-        .from(el)
-        .save()
+      exportInvoicePdf('invoice-preview', `${meta.number || 'invoice'}.pdf`)
     }, 180)
   }
 
