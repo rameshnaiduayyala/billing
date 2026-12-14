@@ -25,8 +25,11 @@ create table if not exists public.clients (
 );
 
 create table if not exists public.invoices (
-  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.workspaces(id) on delete cascade, client_id uuid references public.clients(id) on delete set null, public_id text unique default encode(gen_random_bytes(6), 'hex'), invoice_number text not null, issue_date date, payment_terms text default 'Due on receipt', currency text not null default 'INR', status text not null default 'draft' check (status in ('draft', 'sent', 'paid', 'cancelled')), tax_enabled boolean not null default false, tax_rate numeric(5,2) not null default 0, discount numeric(12,2) not null default 0, notes text default '', template text not null default 'forest', calculation_mode text not null default 'automatic', columns jsonb not null default '[]'::jsonb, options jsonb not null default '{}'::jsonb, client_snapshot jsonb not null default '{}'::jsonb, created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.workspaces(id) on delete cascade, client_id uuid references public.clients(id) on delete set null, public_id text unique default encode(gen_random_bytes(6), 'hex'), invoice_number text not null, issue_date date, payment_terms text default 'Due on receipt', currency text not null default 'INR', status text not null default 'draft' check (status in ('draft', 'saved', 'sent', 'paid', 'cancelled')), tax_enabled boolean not null default false, tax_rate numeric(5,2) not null default 0, discount numeric(12,2) not null default 0, notes text default '', template text not null default 'forest', calculation_mode text not null default 'automatic', columns jsonb not null default '[]'::jsonb, options jsonb not null default '{}'::jsonb, client_snapshot jsonb not null default '{}'::jsonb, created_at timestamptz not null default now(), updated_at timestamptz not null default now()
 );
+
+alter table public.invoices drop constraint if exists invoices_status_check;
+alter table public.invoices add constraint invoices_status_check check (status in ('draft', 'saved', 'sent', 'paid', 'cancelled'));
 
 alter table public.invoices add column if not exists public_id text unique default encode(gen_random_bytes(6), 'hex');
 alter table public.invoices add column if not exists calculation_mode text not null default 'automatic';

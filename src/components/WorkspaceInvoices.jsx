@@ -298,7 +298,7 @@ export default function WorkspaceInvoices({
                 />
               </div>
               <div className="filter-pills">
-                {['all', 'draft', 'sent', 'paid'].map((st) => (
+                {['all', 'draft', 'saved', 'sent', 'paid', 'cancelled'].map((st) => (
                   <button
                     key={st}
                     className={statusFilter === st ? 'active' : ''}
@@ -352,6 +352,7 @@ export default function WorkspaceInvoices({
                             aria-label="Invoice status"
                           >
                             <option value="draft">Draft</option>
+                            <option value="saved">Saved</option>
                             <option value="sent">Sent</option>
                             <option value="paid">Paid</option>
                             <option value="cancelled">Cancelled</option>

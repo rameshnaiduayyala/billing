@@ -954,8 +954,10 @@ body { background:#eef5ec; }
   cursor: pointer;
 }
 .status-select.draft { background: #f8fafc; color: #475569; border-color: #cbd5e1; }
+.status-select.saved { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
 .status-select.issued { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
 .status-select.paid { background: #e6f6e6; color: #1d6b34; border-color: #bbf7d0; }
+.status-select.cancelled { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
 
 .row-actions { display: inline-flex; align-items: center; gap: 7px; }
 .action-btn {

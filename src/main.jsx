@@ -271,6 +271,18 @@ function InvoiceEditor({ user, activeTab = 'edit', onLogout }) {
         </div>
         <div className="top-actions">
           <span className={`saved ${savingState === 'Unsaved' ? 'unsaved' : ''}`}><i /> {savingState}</span>
+          <select
+            className={`status-select ${invoice.status === 'sent' ? 'issued' : invoice.status || 'draft'}`}
+            value={invoice.status || 'draft'}
+            onChange={(e) => patchInvoice({ status: e.target.value })}
+            aria-label="Invoice status"
+          >
+            <option value="draft">Draft</option>
+            <option value="saved">Saved</option>
+            <option value="sent">Sent</option>
+            <option value="paid">Paid</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
           <button className="save-button" onClick={handleSave} disabled={savingState === 'Saving…'}>
             <Icon name="checkCircle" size={15} /> {savingState === 'Saving…' ? 'Saving…' : 'Save'}
           </button>
@@ -367,6 +379,8 @@ function InvoiceEditor({ user, activeTab = 'edit', onLogout }) {
           updateBusiness={updateBusiness}
           updateClient={updateClient}
           updateMeta={updateMeta}
+          status={invoice.status}
+          onStatus={(val) => patchInvoice({ status: val })}
           savedClients={savedClients}
           onSelectClient={(c) => patchInvoice({ client: { name: c.name, email: c.email || '', address: c.address || '' } })}
           onClose={() => setSettingsSection(null)}
