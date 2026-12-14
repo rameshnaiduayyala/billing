@@ -1,18 +1,40 @@
 import React from 'react'
 import RubberStamp from './RubberStamp'
-import { amountInWords, formatCell, lineAmount } from '../calculations'
+import InvoiceItemsTable from './InvoiceItemsTable'
+import { amountInWords } from '../calculations'
 import { invoiceTemplates } from '../templates'
 
-const label = 'mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-600'
+const label = 'mb-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-[var(--ink)]'
 
-function SummaryRow({ title, children, emphasis = false }) {
-  const style = emphasis
-    ? 'my-2 rounded-md bg-[var(--ink)] px-4 py-3 text-white font-bold'
-    : 'border-b border-slate-200 px-1 py-2'
-  return <div className={`flex break-inside-avoid items-baseline justify-between gap-4 ${style}`}>
-    <dt>{title}</dt>
-    <dd className={`text-right tabular-nums ${emphasis ? 'text-xl' : 'font-semibold'}`}>{children}</dd>
+function SummaryRow({ title, children }) {
+  return <div className="flex break-inside-avoid items-baseline justify-between gap-4 border-b border-slate-200 py-1.5">
+    <dt className="text-slate-600">{title}</dt>
+    <dd className="text-right font-semibold tabular-nums">{children}</dd>
   </div>
+}
+
+function InvoiceTotals({ subtotal, charges, taxEnabled, taxRate, tax, discount, grandTotal, advances, total, money }) {
+  return <section aria-label="Invoice totals" className="min-w-0">
+    <dl>
+      <SummaryRow title="Subtotal">{money(subtotal)}</SummaryRow>
+      {charges.map(charge => <SummaryRow key={charge.id} title={charge.label || 'Additional charge'}>{money(charge.amount)}</SummaryRow>)}
+      {taxEnabled && <SummaryRow title={`Tax (${parseFloat(taxRate) || 0}%)`}>{money(tax)}</SummaryRow>}
+      {Number(discount) > 0 && <SummaryRow title="Discount">−{money(discount)}</SummaryRow>}
+      <div className="my-2 flex break-inside-avoid items-baseline justify-between gap-3 rounded-md bg-[var(--ink)] px-4 py-3 text-white">
+        <dt className="font-display text-[11px] font-extrabold tracking-wide">GRAND TOTAL</dt>
+        <dd className="text-right font-display text-[22px] font-extrabold leading-tight tabular-nums">{money(grandTotal)}</dd>
+      </div>
+      {advances.map(payment => <SummaryRow key={payment.id} title={[payment.details || 'Advance received', payment.date].filter(Boolean).join(' · ')}>−{money(payment.amount)}</SummaryRow>)}
+      {advances.length > 0 && <div className="flex break-inside-avoid items-baseline justify-between gap-4 border-b-2 border-[var(--ink)] py-2 text-[var(--ink)]">
+        <dt className="font-bold">{total < 0 ? 'Credit balance' : 'Balance due'}</dt>
+        <dd className="text-right text-lg font-bold tabular-nums">{money(Math.abs(total))}</dd>
+      </div>}
+    </dl>
+    <div className="mt-2 break-inside-avoid rounded-md bg-[var(--wash)] px-4 py-2.5">
+      <h3 className={label}>{advances.length ? 'Balance in words' : 'Amount in words'}</h3>
+      <p className="font-medium italic">{amountInWords(Math.abs(total))}</p>
+    </div>
+  </section>
 }
 
 export default function InvoicePreview({
@@ -21,65 +43,56 @@ export default function InvoicePreview({
   calculationMode = 'automatic', template = 'forest',
 }) {
   const theme = invoiceTemplates.find(({ id }) => id === template) || invoiceTemplates[0]
-  const contact = [business.contact, business.phone].filter(Boolean)
   const bank = [['Bank', options.bankName], ['Account number', options.accountNumber],
     ['IFSC', options.ifsc], ['Branch', options.branch]].filter(([, value]) => value)
-  const align = column => column.type === 'text' ? 'text-left' : 'text-right tabular-nums'
+  const showBank = options.showBank && bank.length > 0
+  const hasContact = business.contact || business.phone || business.email
+  const hasClient = client.name || client.address || client.email
 
   return <article id="invoice-preview" aria-label={`Invoice ${meta.number}`}
-    style={{ '--ink': theme.color, '--wash': theme.color + '10' }}
-    className="mx-auto w-full max-w-[210mm] bg-white font-sans text-xs leading-relaxed text-slate-800 shadow-lg [overflow-wrap:anywhere]">
-    <header className="flex break-inside-avoid items-start justify-between gap-5 bg-[var(--ink)] px-6 py-7 text-white sm:px-9">
+    style={{ '--ink': theme.ink, '--wash': theme.color + '12', '--accent': theme.color }}
+    className="mx-auto w-full max-w-[210mm] bg-white font-sans text-xs leading-relaxed text-slate-800 shadow-paper [overflow-wrap:anywhere]">
+    <header className="flex break-inside-avoid items-start justify-between gap-5 border-b-4 border-[var(--accent)] bg-[var(--ink)] px-5 py-6 text-white sm:px-9">
       <div className="min-w-0">
         {logo && <img src={logo} alt="Business logo" className="mb-3 max-h-12 max-w-32 rounded bg-white p-1 object-contain" />}
-        <h2 className="text-xl font-bold leading-tight">{business.name || 'Your Business'}</h2>
-        {business.address && <p className="mt-2 whitespace-pre-line">{business.address}</p>}
+        <h2 className="font-display text-xl font-extrabold leading-tight tracking-tight">{business.name || 'Your Business'}</h2>
+        {business.address && <p className="mt-1.5 whitespace-pre-line text-[11px] leading-snug text-white/90">{business.address}</p>}
       </div>
-      <div className="text-right"><h1 className="text-2xl font-bold uppercase tracking-wider">Invoice</h1><p className="mt-1 font-mono">{meta.number}</p></div>
+      <div className="min-w-0 text-right">
+        <h1 className="font-display text-3xl font-extrabold uppercase leading-none tracking-tight">Invoice</h1>
+        <p className="mt-2 font-mono text-xs tracking-wide text-white/90">{meta.number}</p>
+      </div>
     </header>
-    <div className="px-6 pb-6 sm:px-9">
-      <section className="my-5 flex flex-wrap justify-between gap-4 border-b border-slate-200 pb-4">
-        {contact.length > 0 && <div className="min-w-0 flex-1"><h3 className={label}>From</h3>
-          {contact.map((value, i) => <p key={i}>{value}</p>)}</div>}
-        <div className="min-w-0 flex-1"><h3 className={label}>Bill to</h3>
-          <p className="font-bold">{client.name}</p><p className="whitespace-pre-line">{client.address}</p></div>
-        <dl className="text-right"><dt className={label}>Issued</dt><dd className="font-semibold">{meta.date}</dd>
-          <dd>{meta.currency} · Indian Rupee</dd></dl>
+    <div className="px-5 pb-5 sm:px-9">
+      <section aria-label="Billing details" className="mb-5 flex flex-wrap justify-between gap-x-4 gap-y-3 border-b border-slate-200 py-4 text-[11px] leading-snug">
+        {hasContact && <div className="min-w-[8rem] flex-1"><h3 className={label}>From</h3>
+          {business.contact && <p className="font-bold">{business.contact}</p>}
+          {business.phone && <p>{business.phone}</p>}{business.email && <p>{business.email}</p>}</div>}
+        {hasClient && <div className="min-w-[8rem] flex-1"><h3 className={label}>Bill to</h3>
+          {client.name && <p className="font-bold">{client.name}</p>}
+          {client.address && <p className="whitespace-pre-line">{client.address}</p>}{client.email && <p>{client.email}</p>}</div>}
+        <dl className="ml-auto text-right"><dt className={label}>Invoice date</dt><dd className="font-semibold">{meta.date}</dd>
+          <dt className="sr-only">Currency</dt><dd className="text-slate-600">{meta.currency} · Indian Rupee</dd></dl>
       </section>
-      <table className="w-full border-collapse text-[11px]">
-        <thead className="bg-[var(--ink)] text-white"><tr>
-          {columns.map(col => <th scope="col" key={col.id} className={`px-2 py-2.5 ${align(col)}`}>{col.label}</th>)}
-          <th scope="col" className="px-2 text-right">Amount</th>
-        </tr></thead>
-        <tbody>{items.map((row, index) => <tr key={row.id} className={`break-inside-avoid border-b border-slate-200 ${index % 2 ? 'bg-[var(--wash)]' : ''}`}>
-          {columns.map(col => <td key={col.id} className={`px-2 py-2.5 align-top ${align(col)}`}>{formatCell(row, col, columns, money, business.tax, calculationMode)}</td>)}
-          <td className="px-2 py-2.5 text-right align-top font-semibold tabular-nums">{money(lineAmount(row, columns, calculationMode))}</td>
-        </tr>)}</tbody>
-      </table>
-      <section aria-label="Invoice totals" className="mb-6 ml-auto mt-5 w-full max-w-[22rem]">
-        <dl><SummaryRow title="Subtotal">{money(subtotal)}</SummaryRow>
-          {charges.map(c => <SummaryRow key={c.id} title={c.label || 'Additional charge'}>{money(c.amount)}</SummaryRow>)}
-          {taxEnabled && <SummaryRow title={`Tax (${business.tax || '0%'})`}>{money(tax)}</SummaryRow>}
-          {Number(discount) > 0 && <SummaryRow title="Discount">−{money(discount)}</SummaryRow>}
-          <SummaryRow emphasis title="GRAND TOTAL">{money(grandTotal)}</SummaryRow>
-          {advances.map(a => <SummaryRow key={a.id} title={[a.details || 'Advance received', a.date].filter(Boolean).join(' · ')}>−{money(a.amount)}</SummaryRow>)}
-          {advances.length > 0 && <SummaryRow emphasis title={total < 0 ? 'CREDIT BALANCE' : 'BALANCE DUE'}>{money(Math.abs(total))}</SummaryRow>}
-        </dl>
-        <div className="break-inside-avoid rounded-md border border-slate-200 bg-[var(--wash)] px-4 py-3">
-          <h3 className={label}>{advances.length ? 'Balance in words' : 'Amount in words'}</h3>
-          <p className="italic">{amountInWords(Math.abs(total))}</p>
+      <InvoiceItemsTable columns={columns} items={items} calculationMode={calculationMode} money={money} taxRate={business.tax} />
+      <div className="mt-5 grid items-start gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-8">
+        {showBank && <section className="break-inside-avoid border-l-2 border-[var(--accent)] bg-[var(--wash)] px-4 py-3">
+          <h3 className={label}>Bank details</h3>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[11px]">
+            {bank.map(([name, value]) => <React.Fragment key={name}><dt className="text-slate-600">{name}</dt><dd className="font-semibold tabular-nums">{value}</dd></React.Fragment>)}
+          </dl></section>}
+        <div className="min-w-0 sm:col-start-2">
+          <InvoiceTotals {...{ subtotal, charges, taxEnabled, taxRate: business.tax, tax, discount, grandTotal, advances, total, money }} />
         </div>
-      </section>
-      {notes.trim() && <section className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3">
-        <h3 className={label}>Notes / Remarks</h3><p className="whitespace-pre-wrap">{notes}</p></section>}
-      {options.showBank && bank.length > 0 && <section className="mb-4 break-inside-avoid rounded-md bg-[var(--wash)] px-4 py-3">
-        <h3 className={label}>Bank details</h3><dl>{bank.map(([name, value]) => <div key={name} className="flex gap-3"><dt className="w-28 text-slate-600">{name}</dt><dd className="font-semibold">{value}</dd></div>)}</dl></section>}
-      {options.terms?.trim() && <section className="mb-4"><h3 className={label}>Terms &amp; conditions</h3><p className="whitespace-pre-wrap">{options.terms}</p></section>}
-      {(options.showSignature || options.showStamp) && <div className="my-5 flex break-inside-avoid items-end justify-end gap-6">
+      </div>
+      {notes.trim() && <section className="mt-5 border-l-2 border-[var(--accent)] bg-[var(--wash)] px-4 py-3">
+        <h3 className={label}>Notes</h3><p className="whitespace-pre-wrap">{notes}</p></section>}
+      {options.terms?.trim() && <section className="mt-4"><h3 className={label}>Terms &amp; conditions</h3><p className="whitespace-pre-wrap text-[11px]">{options.terms}</p></section>}
+      {(options.showSignature || options.showStamp) && <div className="mt-8 flex break-inside-avoid items-end justify-end gap-6">
         {options.showStamp && <RubberStamp businessName={business.name} number={meta.number} />}
-        {options.showSignature && <p className="w-40 border-t border-slate-400 pt-2 text-center text-[10px] uppercase tracking-wider">Authorized signatory</p>}
+        {options.showSignature && <p className="w-40 border-t border-slate-400 pt-2 text-center text-[10px] font-medium">Authorized signatory</p>}
       </div>}
-      <footer className="mt-6 flex justify-between gap-3 border-t border-slate-200 pt-3 text-[10px] text-slate-600"><span>{business.name}</span><span>{meta.number}</span></footer>
+      <footer className="mt-6 flex justify-between gap-3 border-t border-slate-200 pt-2.5 text-[10px] text-slate-500"><span>{business.name}</span><span className="font-mono">{meta.number}</span></footer>
     </div>
   </article>
 }
