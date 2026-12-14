@@ -157,7 +157,7 @@ export default function WorkspaceFormModal({ editingWorkspace, plans = [], onSav
           ))}
         </SelectField>
         <div className="address-tax-row">
-          <Field label="Registered address" placeholder="Street address, City, State, PIN" value={form.address} onChange={(v) => setForm((f) => ({ ...f, address: v }))} />
+          <Field label="Registered address" multiline rows={3} placeholder={'Street address\nCity, State, PIN'} value={form.address} onChange={(v) => setForm((f) => ({ ...f, address: v }))} />
           <Field label="Default tax rate" placeholder="e.g. 18%" value={form.taxRate} onChange={(v) => setForm((f) => ({ ...f, taxRate: v }))} />
         </div>
       </div>

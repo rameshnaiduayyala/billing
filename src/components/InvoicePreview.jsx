@@ -113,7 +113,9 @@ export default function InvoicePreview({
           {items.map((row) => (
             <tr key={row.id}>
               {columns.map((col) => (
-                <td key={col.id}>{formatCell(row, col, columns, money, business.tax, calculationMode)}</td>
+                <td key={col.id} className={col.width}>
+                  {formatCell(row, col, columns, money, business.tax, calculationMode)}
+                </td>
               ))}
               <td className="amount-cell">{money(lineAmount(row, columns, calculationMode))}</td>
             </tr>
