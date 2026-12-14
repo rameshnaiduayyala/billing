@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import Icon from './Icon'
 
 export default function LoginPage({ onLogin, onSignUp }) {
@@ -7,6 +7,13 @@ export default function LoginPage({ onLogin, onSignUp }) {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [mode, setMode] = useState('login')
+  const [retryAfter, setRetryAfter] = useState(0)
+
+  useEffect(() => {
+    if (!retryAfter) return undefined
+    const timer = window.setInterval(() => setRetryAfter((value) => Math.max(0, value - 1)), 1000)
+    return () => window.clearInterval(timer)
+  }, [retryAfter])
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -19,7 +26,10 @@ export default function LoginPage({ onLogin, onSignUp }) {
     const action = mode === 'signup' ? onSignUp : onLogin
     const { data, error: authError } = await action(trimmedEmail, password)
     if (authError) {
-      setError(authError.code === 'invalid_credentials' ? 'No matching account found. Choose “Create an account” below, or check your password.' : authError.message)
+      if (authError.code === 'over_email_send_rate_limit') {
+        setRetryAfter(40)
+        setError('For security, Supabase requires you to wait before requesting another email.')
+      } else setError(authError.code === 'invalid_credentials' ? 'No matching account found. Choose “Create an account” below, or check your password.' : authError.message)
       return
     }
     if (mode === 'signup' && !data?.session) setError('Account created. Check your email to confirm your account, then sign in.')
@@ -82,8 +92,8 @@ export default function LoginPage({ onLogin, onSignUp }) {
 
           {error && <p className="login-error">{error}</p>}
 
-          <button type="submit" className="login-submit">
-            {mode === 'signup' ? 'Create workspace account' : 'Sign in to workspace'}
+          <button type="submit" className="login-submit" disabled={retryAfter > 0}>
+            {retryAfter > 0 ? `Try again in ${retryAfter}s` : mode === 'signup' ? 'Create workspace account' : 'Sign in to workspace'}
             <Icon name="arrowRight" size={16} />
           </button>
           <button type="button" className="login-mode-toggle" onClick={() => { setMode((current) => current === 'login' ? 'signup' : 'login'); setError('') }}>{mode === 'signup' ? 'Already have an account? Sign in' : 'New here? Create an account'}</button>
