@@ -36,6 +36,29 @@ create table if not exists public.invoice_adjustments (
   id uuid primary key default gen_random_uuid(), invoice_id uuid not null references public.invoices(id) on delete cascade, kind text not null check (kind in ('charge', 'advance')), label text default '', details text default '', adjustment_date date, amount numeric(12,2) not null default 0
 );
 
+create table if not exists public.workspace_subscriptions (
+  workspace_id uuid primary key references public.workspaces(id) on delete cascade,
+  plan_id text not null default 'free' check (plan_id in ('free', 'starter', 'business')),
+  razorpay_subscription_id text unique,
+  status text not null default 'active' check (status in ('active', 'pending', 'halted', 'cancelled', 'expired')),
+  current_period_start timestamptz,
+  current_period_end timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.workspace_usage (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  usage_month date not null,
+  invoices_created integer not null default 0,
+  primary key (workspace_id, usage_month)
+);
+
+alter table public.workspace_subscriptions enable row level security;
+alter table public.workspace_usage enable row level security;
+create policy "members can read subscriptions" on public.workspace_subscriptions for select using (public.is_workspace_member(workspace_id));
+create policy "members can read usage" on public.workspace_usage for select using (public.is_workspace_member(workspace_id));
+
 alter table public.workspaces enable row level security;
 alter table public.workspace_members enable row level security;
 alter table public.business_settings enable row level security;
