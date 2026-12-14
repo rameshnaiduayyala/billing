@@ -16,6 +16,8 @@ import NotesEditor from './components/NotesEditor'
 import InvoiceOptionsEditor from './components/InvoiceOptionsEditor'
 import AuthGate from './components/AuthGate'
 import AdminPage from './components/AdminPage'
+import SuperAdminPage from './components/SuperAdminPage'
+import SuperAdminGate from './components/SuperAdminGate'
 import { supabase } from './lib/supabase'
 import { lineAmount } from './calculations'
 import html2pdf from 'html2pdf.js'
@@ -69,6 +71,7 @@ function App() {
   const onLogo = (e) => { const file = e.target.files?.[0]; if (file) setLogo(URL.createObjectURL(file)) }
   const logout = () => supabase?.auth.signOut()
   if (location.pathname === '/admin') return <AdminPage business={business} clients={[client]} onBack={() => navigate('/')} />
+  if (location.pathname === '/super-admin') return <SuperAdminGate><SuperAdminPage onBack={() => navigate('/')} /></SuperAdminGate>
   const downloadPdf = () => {
     navigate('/preview')
     window.setTimeout(() => {

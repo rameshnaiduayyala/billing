@@ -54,6 +54,11 @@ create table if not exists public.workspace_usage (
   primary key (workspace_id, usage_month)
 );
 
+create table if not exists public.platform_admins (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists public.billing_plans (
   id uuid primary key default gen_random_uuid(),
   name text not null,
@@ -81,10 +86,12 @@ create table if not exists public.razorpay_payments (
 
 alter table public.workspace_subscriptions enable row level security;
 alter table public.workspace_usage enable row level security;
+alter table public.platform_admins enable row level security;
 alter table public.billing_plans enable row level security;
 alter table public.razorpay_payments enable row level security;
 create policy "members can read subscriptions" on public.workspace_subscriptions for select using (public.is_workspace_member(workspace_id));
 create policy "members can read usage" on public.workspace_usage for select using (public.is_workspace_member(workspace_id));
+create policy "platform admins can read own role" on public.platform_admins for select using (user_id = auth.uid());
 create policy "everyone can read active billing plans" on public.billing_plans for select using (is_active = true);
 create policy "members can read own payments" on public.razorpay_payments for select using (public.is_workspace_member(workspace_id));
 
