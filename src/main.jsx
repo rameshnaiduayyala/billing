@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import './styles.css'
@@ -16,13 +16,18 @@ import InvoiceOptionsEditor from './components/InvoiceOptionsEditor'
 import LoginPage from './components/LoginPage'
 import SuperAdminDashboard from './components/SuperAdminDashboard'
 import WorkspaceInvoices from './components/WorkspaceInvoices'
+import PublicInvoicePage from './components/PublicInvoicePage'
+import SendEmailModal from './components/SendEmailModal'
 import { lineAmount } from './calculations'
+import { supabase } from './lib/supabase'
 import {
+  getCurrentUserContext,
   getInvoice,
-  getSession,
   getWorkspace,
+  listClients,
+  recordInvoiceEmailSent,
   saveInvoice,
-  setSession,
+  signOutSupabase,
   updateWorkspaceProfile,
 } from './saasStore'
 import html2pdf from 'html2pdf.js'
@@ -45,29 +50,64 @@ function fileToDataUrl(file) {
 function InvoiceEditor({ user, activeTab = 'edit', onLogout }) {
   const { workspaceId, invoiceId } = useParams()
   const navigate = useNavigate()
-  const [workspace, setWorkspace] = useState(() => getWorkspace(workspaceId))
-  const [invoice, setInvoice] = useState(() => getInvoice(workspaceId, invoiceId))
+  const [workspace, setWorkspace] = useState(null)
+  const [invoice, setInvoice] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [savingState, setSavingState] = useState('Saved')
   const [settingsSection, setSettingsSection] = useState(null)
   const [columnsOpen, setColumnsOpen] = useState(false)
+  const [emailOpen, setEmailOpen] = useState(false)
+  const [copiedLink, setCopiedLink] = useState(false)
+  const [savedClients, setSavedClients] = useState([])
+  const saveTimerRef = useRef(null)
+  const initializedRef = useRef(false)
 
   useEffect(() => {
-    setWorkspace(getWorkspace(workspaceId))
-    setInvoice(getInvoice(workspaceId, invoiceId))
+    let active = true
+    initializedRef.current = false
+    setLoading(true)
+    Promise.all([getWorkspace(workspaceId), getInvoice(workspaceId, invoiceId), listClients(workspaceId)]).then(
+      ([ws, inv, cls]) => {
+        if (!active) return
+        setWorkspace(ws)
+        setInvoice(inv)
+        setSavedClients(cls)
+        setLoading(false)
+        window.setTimeout(() => {
+          initializedRef.current = true
+        }, 50)
+      }
+    )
+    return () => {
+      active = false
+    }
   }, [workspaceId, invoiceId])
 
   useEffect(() => {
-    if (workspace && invoice) {
-      saveInvoice(workspaceId, invoice)
-    }
-  }, [workspaceId, workspace, invoice])
+    if (!initializedRef.current || !invoice) return
+    setSavingState('Saving…')
+    window.clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = window.setTimeout(async () => {
+      await saveInvoice(workspaceId, invoice)
+      setSavingState('Auto-saved')
+    }, 500)
+    return () => window.clearTimeout(saveTimerRef.current)
+  }, [workspaceId, invoice])
 
-  if (!workspace || !invoice) {
-    return <Navigate to={`/w/${workspaceId}/invoices`} replace />
-  }
-
-  const business = workspace.business || {}
-  const logo = workspace.logo || null
-  const { client, meta, columns, items, discount, calculationMode, charges, taxEnabled, advances, notes, options, template } = invoice
+  const business = workspace?.business || {}
+  const logo = workspace?.logo || null
+  const client = invoice?.client || { name: '', email: '', address: '' }
+  const meta = invoice?.meta || { number: '', date: '', due: '', currency: 'INR' }
+  const columns = invoice?.columns || []
+  const items = invoice?.items || []
+  const discount = invoice?.discount || 0
+  const calculationMode = invoice?.calculationMode || 'automatic'
+  const charges = invoice?.charges || []
+  const taxEnabled = Boolean(invoice?.taxEnabled)
+  const advances = invoice?.advances || []
+  const notes = invoice?.notes || ''
+  const options = invoice?.options || {}
+  const template = invoice?.template || 'forest'
 
   const money = useMemo(() => moneyFor(meta.currency), [meta.currency])
   const subtotal = useMemo(() => items.reduce((sum, row) => sum + lineAmount(row, columns, calculationMode), 0), [items, columns, calculationMode])
@@ -78,23 +118,37 @@ function InvoiceEditor({ user, activeTab = 'edit', onLogout }) {
   const grandTotal = taxableSubtotal + tax - Number(discount || 0)
   const total = grandTotal - advancesTotal
 
+  if (loading) {
+    return (
+      <div className="login-page">
+        <div className="login-card" style={{ textAlign: 'center' }}>
+          <p className="muted">Loading invoice from Supabase…</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!workspace || !invoice) {
+    return <Navigate to={`/w/${workspaceId}/invoices`} replace />
+  }
+
   const patchInvoice = (patch) => setInvoice((old) => ({ ...old, ...patch }))
   const updateClient = (key) => (value) => setInvoice((old) => ({ ...old, client: { ...old.client, [key]: value } }))
   const updateMeta = (key) => (value) => setInvoice((old) => ({ ...old, meta: { ...old.meta, [key]: value } }))
   const updateOption = (key) => (value) => setInvoice((old) => ({ ...old, options: { ...old.options, [key]: value } }))
 
-  const updateBusiness = (key) => (value) => {
+  const updateBusiness = (key) => async (value) => {
     const nextBusiness = { ...business, [key]: value }
-    const updated = updateWorkspaceProfile(workspaceId, { business: nextBusiness })
-    setWorkspace(updated)
+    setWorkspace((old) => ({ ...old, business: nextBusiness, name: nextBusiness.name || old.name }))
+    await updateWorkspaceProfile(workspaceId, { business: nextBusiness })
   }
 
   const onLogo = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
     const dataUrl = await fileToDataUrl(file)
-    const updated = updateWorkspaceProfile(workspaceId, { logo: dataUrl })
-    setWorkspace(updated)
+    setWorkspace((old) => ({ ...old, logo: dataUrl }))
+    await updateWorkspaceProfile(workspaceId, { business, logo: dataUrl })
   }
 
   const updateItem = (id, key, value) => patchInvoice({ items: items.map((row) => (row.id === id ? { ...row, [key]: value } : row)) })
@@ -159,7 +213,22 @@ function InvoiceEditor({ user, activeTab = 'edit', onLogout }) {
           <span className="role-pill">{workspace.name}</span>
         </div>
         <div className="top-actions">
-          <span className="saved"><i /> Saved</span>
+          <span className="saved"><i /> {savingState}</span>
+          <button
+            className="icon-button"
+            aria-label="Copy public invoice link"
+            title="Copy public invoice link"
+            onClick={() => {
+              navigator.clipboard?.writeText(`${window.location.origin}/public/invoice/${invoice.publicId}`)
+              setCopiedLink(true)
+              window.setTimeout(() => setCopiedLink(false), 2000)
+            }}
+          >
+            <Icon name={copiedLink ? 'checkCircle' : 'share'} size={17} />
+          </button>
+          <button className="icon-button" aria-label="Send invoice by email" title="Send invoice by email" onClick={() => setEmailOpen(true)}>
+            <Icon name="send" size={17} />
+          </button>
           <button className="icon-button" aria-label="Open business settings" onClick={() => setSettingsSection('all')}><Icon name="settings" size={18} /></button>
           <button className="icon-button" aria-label="Sign out" title={`Sign out (${user.email})`} onClick={onLogout}><Icon name="logOut" size={17} /></button>
           <button className="print-button" onClick={downloadPdf}><Icon name="download" size={16} /> Download PDF</button>
@@ -211,7 +280,33 @@ function InvoiceEditor({ user, activeTab = 'edit', onLogout }) {
         </div>
       )}
 
-      {settingsSection && <SettingsModal section={settingsSection} business={business} client={client} meta={meta} logo={logo} onLogo={onLogo} updateBusiness={updateBusiness} updateClient={updateClient} updateMeta={updateMeta} onClose={() => setSettingsSection(null)} />}
+      {settingsSection && (
+        <SettingsModal
+          section={settingsSection}
+          business={business}
+          client={client}
+          meta={meta}
+          logo={logo}
+          onLogo={onLogo}
+          updateBusiness={updateBusiness}
+          updateClient={updateClient}
+          updateMeta={updateMeta}
+          savedClients={savedClients}
+          onSelectClient={(c) => patchInvoice({ client: { name: c.name, email: c.email || '', address: c.address || '' } })}
+          onClose={() => setSettingsSection(null)}
+        />
+      )}
+      {emailOpen && (
+        <SendEmailModal
+          invoice={invoice}
+          business={business}
+          onSend={async () => {
+            const updated = await recordInvoiceEmailSent(workspaceId, invoiceId)
+            if (updated) setInvoice(updated)
+          }}
+          onClose={() => setEmailOpen(false)}
+        />
+      )}
       {columnsOpen && (
         <ColumnManagerModal
           columns={columns}
@@ -233,29 +328,52 @@ function InvoiceEditor({ user, activeTab = 'edit', onLogout }) {
 function WorkspaceInvoicesPage({ user, onLogout }) {
   const { workspaceId } = useParams()
   const navigate = useNavigate()
-  const [workspace, setWorkspace] = useState(() => getWorkspace(workspaceId))
+  const [workspace, setWorkspace] = useState(null)
+  const [loading, setLoading] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   useEffect(() => {
-    setWorkspace(getWorkspace(workspaceId))
+    let active = true
+    setLoading(true)
+    getWorkspace(workspaceId).then((ws) => {
+      if (active) {
+        setWorkspace(ws)
+        setLoading(false)
+      }
+    })
+    return () => {
+      active = false
+    }
   }, [workspaceId])
+
+  if (loading) {
+    return (
+      <div className="login-page">
+        <div className="login-card" style={{ textAlign: 'center' }}>
+          <p className="muted">Loading workspace from Supabase…</p>
+        </div>
+      </div>
+    )
+  }
 
   if (!workspace) {
     return <Navigate to={user.role === 'super_admin' ? '/super-admin' : '/login'} replace />
   }
-  if (user.role === 'admin' && user.workspaceId !== workspaceId) {
+  if (user.role !== 'super_admin' && user.workspaceId !== workspaceId) {
     return <Navigate to={`/w/${user.workspaceId}/invoices`} replace />
   }
 
-  const updateBusiness = (key) => (value) => {
+  const updateBusiness = (key) => async (value) => {
     const nextBusiness = { ...(workspace.business || {}), [key]: value }
-    setWorkspace(updateWorkspaceProfile(workspaceId, { business: nextBusiness }))
+    setWorkspace((old) => ({ ...old, business: nextBusiness, name: nextBusiness.name || old.name }))
+    await updateWorkspaceProfile(workspaceId, { business: nextBusiness })
   }
   const onLogo = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
     const dataUrl = await fileToDataUrl(file)
-    setWorkspace(updateWorkspaceProfile(workspaceId, { logo: dataUrl }))
+    setWorkspace((old) => ({ ...old, logo: dataUrl }))
+    await updateWorkspaceProfile(workspaceId, { business: workspace.business, logo: dataUrl })
   }
 
   return (
@@ -263,6 +381,7 @@ function WorkspaceInvoicesPage({ user, onLogout }) {
       <WorkspaceInvoices
         user={user}
         workspace={workspace}
+        onWorkspaceUpdate={setWorkspace}
         onOpenInvoice={(invId) => navigate(`/w/${workspaceId}/invoices/${invId}`)}
         onPreviewInvoice={(invId) => navigate(`/w/${workspaceId}/invoices/${invId}/preview`)}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -289,46 +408,81 @@ function WorkspaceInvoicesPage({ user, onLogout }) {
 
 function App() {
   const navigate = useNavigate()
-  const [user, setUser] = useState(() => getSession())
+  const [user, setUser] = useState(null)
+  const [booting, setBooting] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    getCurrentUserContext().then((ctx) => {
+      if (active) {
+        setUser(ctx)
+        setBooting(false)
+      }
+    })
+    const { data: listener } = supabase?.auth.onAuthStateChange(async (event) => {
+      if (event === 'SIGNED_OUT') {
+        setUser(null)
+      } else if (event === 'SIGNED_IN') {
+        const ctx = await getCurrentUserContext()
+        setUser(ctx)
+      }
+    }) || { data: null }
+    return () => {
+      active = false
+      listener?.subscription?.unsubscribe()
+    }
+  }, [])
 
   const handleLogin = (nextUser) => {
-    setSession(nextUser)
     setUser(nextUser)
     navigate(nextUser.role === 'super_admin' ? '/super-admin' : `/w/${nextUser.workspaceId}/invoices`)
   }
 
-  const handleLogout = () => {
-    setSession(null)
+  const handleLogout = async () => {
+    await signOutSupabase()
     setUser(null)
     navigate('/login')
   }
 
-  if (!user) {
-    return <LoginPage onLogin={handleLogin} />
+  if (booting) {
+    return (
+      <div className="login-page">
+        <div className="login-card" style={{ textAlign: 'center' }}>
+          <p className="muted">Connecting to Supabase…</p>
+        </div>
+      </div>
+    )
   }
 
-  const homePath = user.role === 'super_admin' ? '/super-admin' : `/w/${user.workspaceId}/invoices`
+  const homePath = user ? (user.role === 'super_admin' ? '/super-admin' : `/w/${user.workspaceId}/invoices`) : '/login'
 
   return (
     <Routes>
-      <Route
-        path="/super-admin"
-        element={
-          user.role === 'super_admin' ? (
-            <SuperAdminDashboard
-              user={user}
-              onOpenWorkspace={(wsId) => navigate(`/w/${wsId}/invoices`)}
-              onLogout={handleLogout}
-            />
-          ) : (
-            <Navigate to={homePath} replace />
-          )
-        }
-      />
-      <Route path="/w/:workspaceId/invoices" element={<WorkspaceInvoicesPage user={user} onLogout={handleLogout} />} />
-      <Route path="/w/:workspaceId/invoices/:invoiceId" element={<InvoiceEditor user={user} activeTab="edit" onLogout={handleLogout} />} />
-      <Route path="/w/:workspaceId/invoices/:invoiceId/preview" element={<InvoiceEditor user={user} activeTab="preview" onLogout={handleLogout} />} />
-      <Route path="*" element={<Navigate to={homePath} replace />} />
+      <Route path="/public/invoice/:publicId" element={<PublicInvoicePage />} />
+      {!user ? (
+        <Route path="*" element={<LoginPage onLogin={handleLogin} />} />
+      ) : (
+        <>
+          <Route
+            path="/super-admin"
+            element={
+              user.role === 'super_admin' ? (
+                <SuperAdminDashboard
+                  user={user}
+                  onOpenWorkspace={(wsId) => navigate(`/w/${wsId}/invoices`)}
+                  onLogout={handleLogout}
+                />
+              ) : (
+                <Navigate to={homePath} replace />
+              )
+            }
+          />
+          <Route path="/w/:workspaceId/invoices" element={<WorkspaceInvoicesPage user={user} onLogout={handleLogout} />} />
+          <Route path="/w/:workspaceId/invoices/:invoiceId" element={<InvoiceEditor user={user} activeTab="edit" onLogout={handleLogout} />} />
+          <Route path="/w/:workspaceId/invoices/:invoiceId/preview" element={<InvoiceEditor user={user} activeTab="preview" onLogout={handleLogout} />} />
+          <Route path="*" element={<Navigate to={homePath} replace />} />
+        </>
+      )}
     </Routes>
   )
 }
