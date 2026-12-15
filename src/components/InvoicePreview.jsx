@@ -38,11 +38,14 @@ function InvoiceTotals({ subtotal, charges, taxEnabled, taxRate, tax, discount, 
 }
 
 export default function InvoicePreview({
-  business, client, meta, columns, items, logo, charges = [], advances = [], notes = '',
+  business, client, meta, sections, columns, items, logo, charges = [], advances = [], notes = '',
   options = {}, subtotal, grandTotal, tax, taxEnabled, discount, total, money,
   calculationMode = 'automatic', template = 'forest',
 }) {
   const theme = invoiceTemplates.find(({ id }) => id === template) || invoiceTemplates[0]
+  const resolvedSections = Array.isArray(sections) && sections.length
+    ? sections
+    : [{ id: 'sec-default', title: 'Line items', columns: columns || [], items: items || [] }]
   const bank = [['Bank', options.bankName], ['Account number', options.accountNumber],
     ['IFSC', options.ifsc], ['Branch', options.branch]].filter(([, value]) => value)
   const showBank = options.showBank && bank.length > 0
@@ -74,7 +77,25 @@ export default function InvoicePreview({
         <dl className="ml-auto text-right"><dt className={label}>Invoice date</dt><dd className="font-semibold">{meta.date}</dd>
           <dt className="sr-only">Currency</dt><dd className="text-slate-600">{meta.currency} · Indian Rupee</dd></dl>
       </section>
-      <InvoiceItemsTable columns={columns} items={items} calculationMode={calculationMode} money={money} taxRate={business.tax} />
+      <div className="space-y-5">
+        {resolvedSections.map((sec) => {
+          const secCols = sec.columns || []
+          const secItems = sec.items || []
+          const secTotal = secItems.reduce((sum, row) => sum + lineAmount(row, secCols, calculationMode), 0)
+          const showHeading = resolvedSections.length > 1 || (sec.title && sec.title !== 'Line items')
+          return (
+            <div key={sec.id}>
+              {showHeading && (
+                <div className="mb-1.5 flex items-baseline justify-between px-1">
+                  <h3 className={label + ' mb-0 text-[var(--ink)]'}>{sec.title || 'Section'}</h3>
+                  <span className="text-[11px] font-semibold tabular-nums text-slate-600">{money(secTotal)}</span>
+                </div>
+              )}
+              <InvoiceItemsTable columns={secCols} items={secItems} calculationMode={calculationMode} money={money} taxRate={business.tax} />
+            </div>
+          )
+        })}
+      </div>
       <div className="mt-5 grid items-start gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-8">
         {showBank && <section className="break-inside-avoid border-l-2 border-[var(--accent)] bg-[var(--wash)] px-4 py-3">
           <h3 className={label}>Bank details</h3>

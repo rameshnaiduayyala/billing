@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import DownloadInvoiceButton from '../../components/DownloadInvoiceButton'
+import { exportInvoicePdf } from '../../pdfExport'
 import AppShellLayout from '../../layouts/AppShellLayout'
 import Icon from '../../components/Icon'
 import EditorCard from '../../components/EditorCard'
@@ -16,7 +16,7 @@ import InvoiceOptionsEditor from '../../components/InvoiceOptionsEditor'
 import SendEmailModal from '../../components/SendEmailModal'
 import { lineAmount } from '../../calculations'
 import {
-  defaultColumns,
+  createDefaultSection,
   getInvoice,
   getWorkspace,
   insertInvoice,
@@ -51,7 +51,7 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
   const [loading, setLoading] = useState(true)
   const [savingState, setSavingState] = useState(isNew ? 'Unsaved' : 'Saved')
   const [settingsSection, setSettingsSection] = useState(null)
-  const [columnsOpen, setColumnsOpen] = useState(false)
+  const [columnSectionId, setColumnSectionId] = useState(null)
   const [emailOpen, setEmailOpen] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
   const [savedClients, setSavedClients] = useState([])
@@ -65,6 +65,7 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
           if (!active) return
           const nextNum = String((invList?.length || 0) + 1).padStart(3, '0')
           const todayDisplay = new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit', year: 'numeric' }).format(new Date())
+          const firstSection = createDefaultSection('Line items')
           setWorkspace(ws)
           setInvoice({
             id: 'new',
@@ -78,8 +79,9 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
               due: 'Due on receipt',
               currency: 'INR',
             },
-            columns: defaultColumns.map((c) => ({ ...c })),
-            items: [{ id: Date.now(), item: 'Service or product', qty: 1, rate: 0 }],
+            sections: [firstSection],
+            columns: firstSection.columns,
+            items: firstSection.items,
             discount: 0,
             calculationMode: 'automatic',
             charges: [],
@@ -115,8 +117,10 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
   const logo = workspace?.logo || null
   const client = invoice?.client || { name: '', email: '', address: '' }
   const meta = invoice?.meta || { number: '', date: '', due: '', currency: 'INR' }
-  const columns = invoice?.columns || []
-  const items = invoice?.items || []
+  const sections = useMemo(() => {
+    if (Array.isArray(invoice?.sections) && invoice.sections.length) return invoice.sections
+    return [{ id: 'sec-default', title: 'Line items', columns: invoice?.columns || [], items: invoice?.items || [] }]
+  }, [invoice])
   const discount = invoice?.discount || 0
   const calculationMode = invoice?.calculationMode || 'automatic'
   const charges = invoice?.charges || []
@@ -127,7 +131,16 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
   const template = invoice?.template || 'forest'
 
   const money = useMemo(() => moneyFor(meta.currency), [meta.currency])
-  const subtotal = useMemo(() => items.reduce((sum, row) => sum + lineAmount(row, columns, calculationMode), 0), [items, columns, calculationMode])
+  const sectionSubtotal = (sec) =>
+    (sec.items || []).reduce((sum, row) => sum + lineAmount(row, sec.columns || [], calculationMode), 0)
+  const subtotal = useMemo(
+    () => sections.reduce((sum, sec) => sum + sectionSubtotal(sec), 0),
+    [sections, calculationMode]
+  )
+  const totalItemsCount = useMemo(
+    () => sections.reduce((sum, sec) => sum + (sec.items?.length || 0), 0),
+    [sections]
+  )
   const chargesTotal = useMemo(() => charges.reduce((sum, charge) => sum + Number(charge.amount || 0), 0), [charges])
   const advancesTotal = useMemo(() => advances.reduce((sum, advance) => sum + Number(advance.amount || 0), 0), [advances])
   const taxableSubtotal = subtotal + chargesTotal
@@ -152,6 +165,14 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
   const patchInvoice = (patch) => {
     setSavingState('Unsaved')
     setInvoice((old) => ({ ...old, ...patch }))
+  }
+  const updateSections = (updater) => {
+    setSavingState('Unsaved')
+    setInvoice((old) => {
+      const current = Array.isArray(old.sections) && old.sections.length ? old.sections : sections
+      const next = updater(current)
+      return { ...old, sections: next, columns: next[0]?.columns || old.columns, items: next[0]?.items || old.items }
+    })
   }
   const updateClient = (key) => (value) => {
     setSavingState('Unsaved')
@@ -200,55 +221,105 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
     await updateWorkspaceProfile(workspaceId, { business, logo: dataUrl })
   }
 
-  const updateItem = (id, key, value) => patchInvoice({ items: items.map((row) => (row.id === id ? { ...row, [key]: value } : row)) })
-  const reorderItems = (fromId, toId) => {
+  const addSection = () => {
+    const title = window.prompt('Section title (e.g. Plants, Salaries, Services)', `Section ${sections.length + 1}`)
+    if (!title?.trim()) return
+    const newSec = createDefaultSection(title.trim())
+    updateSections((old) => [...old, newSec])
+  }
+
+  const removeSection = (sectionId) => {
+    if (sections.length <= 1) return
+    updateSections((old) => old.filter((s) => s.id !== sectionId))
+  }
+
+  const renameSection = (sectionId, title) => {
+    updateSections((old) => old.map((s) => (s.id === sectionId ? { ...s, title } : s)))
+  }
+
+  const addItem = (sectionId, afterId = null) => {
+    const newRow = { id: Date.now() + Math.random(), item: 'New item', qty: 1, rate: 0, amount: 0 }
+    updateSections((old) =>
+      old.map((sec) => {
+        if (sec.id !== sectionId) return sec
+        if (afterId === '__first__') return { ...sec, items: [newRow, ...sec.items] }
+        if (!afterId) return { ...sec, items: [...sec.items, newRow] }
+        const idx = sec.items.findIndex((r) => r.id === afterId)
+        if (idx === -1) return { ...sec, items: [...sec.items, newRow] }
+        const nextItems = [...sec.items]
+        nextItems.splice(idx + 1, 0, newRow)
+        return { ...sec, items: nextItems }
+      })
+    )
+  }
+
+  const updateItem = (sectionId, id, key, value) => {
+    updateSections((old) =>
+      old.map((sec) =>
+        sec.id === sectionId
+          ? { ...sec, items: sec.items.map((row) => (row.id === id ? { ...row, [key]: value } : row)) }
+          : sec
+      )
+    )
+  }
+
+  const reorderItems = (sectionId, fromId, toId) => {
     if (!fromId || !toId || fromId === toId) return
-    const fromIdx = items.findIndex((r) => r.id === fromId)
-    const toIdx = items.findIndex((r) => r.id === toId)
-    if (fromIdx === -1 || toIdx === -1) return
-    const next = [...items]
-    const [moved] = next.splice(fromIdx, 1)
-    next.splice(toIdx, 0, moved)
-    patchInvoice({ items: next })
+    updateSections((old) =>
+      old.map((sec) => {
+        if (sec.id !== sectionId) return sec
+        const fromIdx = sec.items.findIndex((r) => r.id === fromId)
+        const toIdx = sec.items.findIndex((r) => r.id === toId)
+        if (fromIdx === -1 || toIdx === -1) return sec
+        const next = [...sec.items]
+        const [moved] = next.splice(fromIdx, 1)
+        next.splice(toIdx, 0, moved)
+        return { ...sec, items: next }
+      })
+    )
   }
-  const addItem = (afterId = null) => {
-    const newRow = { id: Date.now(), item: 'New plant or service', qty: 1, rate: 0, amount: 0 }
-    if (afterId === '__first__') {
-      patchInvoice({ items: [newRow, ...items] })
-      return
-    }
-    if (!afterId) {
-      patchInvoice({ items: [...items, newRow] })
-      return
-    }
-    const idx = items.findIndex((row) => row.id === afterId)
-    if (idx === -1) {
-      patchInvoice({ items: [...items, newRow] })
-      return
-    }
-    const next = [...items]
-    next.splice(idx + 1, 0, newRow)
-    patchInvoice({ items: next })
+
+  const deleteItem = (sectionId, id) => {
+    updateSections((old) =>
+      old.map((sec) => (sec.id === sectionId ? { ...sec, items: sec.items.filter((item) => item.id !== id) } : sec))
+    )
   }
+
+  const renameColumn = (sectionId, column) => {
+    const next = window.prompt('Rename this column', column.label)
+    if (!next?.trim()) return
+    updateSections((old) =>
+      old.map((sec) =>
+        sec.id === sectionId
+          ? { ...sec, columns: sec.columns.map((c) => (c.id === column.id ? { ...c, label: next.trim() } : c)) }
+          : sec
+      )
+    )
+  }
+
+  const removeColumn = (sectionId, colId) => {
+    updateSections((old) =>
+      old.map((sec) => {
+        if (sec.id !== sectionId) return sec
+        if (sec.columns.length <= 1 || ['item', 'tax'].includes(colId)) return sec
+        return { ...sec, columns: sec.columns.filter((c) => c.id !== colId) }
+      })
+    )
+  }
+
   const addCharge = () => patchInvoice({ charges: [...charges, { id: Date.now(), label: 'Transport charges', amount: 0 }] })
   const updateCharge = (id, key, value) => patchInvoice({ charges: charges.map((c) => (c.id === id ? { ...c, [key]: value } : c)) })
   const addAdvance = () => patchInvoice({ advances: [...advances, { id: Date.now(), date: new Date().toISOString().slice(0, 10), details: 'Advance received', amount: 0 }] })
   const updateAdvance = (id, key, value) => patchInvoice({ advances: advances.map((a) => (a.id === id ? { ...a, [key]: value } : a)) })
 
-  const addColumn = () => {
-    const label = window.prompt('Name your new invoice column', 'Notes')
-    if (!label?.trim()) return
-    patchInvoice({ columns: [...columns, { id: `custom-${Date.now()}`, label: label.trim(), type: 'text', width: 'medium' }] })
-  }
-  const renameColumn = (column) => {
-    const next = window.prompt('Rename this column', column.label)
-    if (next?.trim()) patchInvoice({ columns: columns.map((item) => (item.id === column.id ? { ...item, label: next.trim() } : item)) })
-  }
-  const removeColumn = (id) => {
-    if (columns.length <= 1 || ['item', 'tax'].includes(id)) return
-    patchInvoice({ columns: columns.filter((column) => column.id !== id) })
+  const downloadPdf = () => {
+    navigate(`/w/${workspaceId}/invoices/${invoiceId}/preview`)
+    window.setTimeout(() => {
+      exportInvoicePdf('invoice-preview', `${meta.number || 'invoice'}.pdf`)
+    }, 180)
   }
 
+  const activeColumnSection = sections.find((s) => s.id === columnSectionId) || null
 
   return (
     <AppShellLayout
@@ -312,7 +383,7 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
           </button>
           <button className="icon-button" aria-label="Open business settings" onClick={() => setSettingsSection('all')}><Icon name="settings" size={18} /></button>
           <button className="icon-button" aria-label="Sign out" title={`Sign out (${user.email})`} onClick={onLogout}><Icon name="logOut" size={17} /></button>
-          <DownloadInvoiceButton number={meta.number} />
+          <button className="print-button" onClick={downloadPdf}><Icon name="download" size={16} /> Download PDF</button>
         </>
       }
     >
@@ -326,7 +397,7 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
       </div>
 
       <main className={`app-shell ${activeTab === 'preview' ? 'preview-mode' : 'edit-mode'}`}>
-        {activeTab === 'edit' && (
+        {activeTab === 'edit' ? (
           <section className="editor-column">
             <div className="page-intro"><h1>Line items</h1></div>
             <div className="edit-shortcuts">
@@ -334,27 +405,128 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
               <button onClick={() => setSettingsSection('client')}><span className="shortcut-icon"><Icon name="user" size={16} /></span><span><strong>Bill to</strong><small>{client.name || 'Add client details'}</small></span><b><Icon name="chevronRight" size={16} /></b></button>
               <button onClick={() => setSettingsSection('details')}><span className="shortcut-icon"><Icon name="clock" size={16} /></span><span><strong>Invoice details</strong><small>{meta.number} · {meta.currency}</small></span><b><Icon name="chevronRight" size={16} /></b></button>
             </div>
-            <EditorCard title="Line items" className="items-card" action={<button className="text-button" onClick={() => setColumnsOpen(true)}><Icon name="settings" size={14} /> Manage columns</button>}>
-              <LineItemsEditor columns={columns} items={items} subtotal={subtotal} discount={discount} calculationMode={calculationMode} taxRate={business.tax} onCalculationMode={(val) => patchInvoice({ calculationMode: val })} onDiscount={(val) => patchInvoice({ discount: val })} onAddItem={addItem} onAddColumn={addColumn} onRenameColumn={renameColumn} onRemoveColumn={removeColumn} onUpdateItem={updateItem} onReorderItems={reorderItems} onDeleteItem={(id) => patchInvoice({ items: items.filter((item) => item.id !== id) })} money={money} />
-            </EditorCard>
+
+            {sections.map((sec) => (
+              <EditorCard
+                key={sec.id}
+                className="items-card"
+                title={
+                  <input
+                    className="section-title-input"
+                    value={sec.title}
+                    onChange={(e) => renameSection(sec.id, e.target.value)}
+                    placeholder="Section name (e.g. Plants, Salaries)"
+                    aria-label="Section title"
+                  />
+                }
+                action={
+                  <div className="section-header-actions">
+                    <button className="text-button" onClick={() => setColumnSectionId(sec.id)}>
+                      <Icon name="settings" size={14} /> Manage columns
+                    </button>
+                    {sections.length > 1 && (
+                      <button
+                        className="delete-button"
+                        onClick={() => removeSection(sec.id)}
+                        title={`Remove ${sec.title} section`}
+                        aria-label={`Remove ${sec.title} section`}
+                      >
+                        <Icon name="trash" size={15} />
+                      </button>
+                    )}
+                  </div>
+                }
+              >
+                <LineItemsEditor
+                  columns={sec.columns}
+                  items={sec.items}
+                  subtotal={sectionSubtotal(sec)}
+                  discount={discount}
+                  calculationMode={calculationMode}
+                  taxRate={business.tax}
+                  onCalculationMode={(val) => patchInvoice({ calculationMode: val })}
+                  onDiscount={(val) => patchInvoice({ discount: val })}
+                  onAddItem={(afterId) => addItem(sec.id, afterId)}
+                  onRenameColumn={(col) => renameColumn(sec.id, col)}
+                  onRemoveColumn={(colId) => removeColumn(sec.id, colId)}
+                  onUpdateItem={(id, key, val) => updateItem(sec.id, id, key, val)}
+                  onReorderItems={(fromId, toId) => reorderItems(sec.id, fromId, toId)}
+                  onDeleteItem={(id) => deleteItem(sec.id, id)}
+                  money={money}
+                  showAdjustments={sections.length === 1}
+                />
+              </EditorCard>
+            ))}
+
+            <div className="section-footer-bar">
+              <button type="button" className="add-section-btn" onClick={addSection}>
+                <Icon name="plus" size={16} /> Add another section (e.g. Salaries, Services)
+              </button>
+              {sections.length > 1 && (
+                <div className="editor-card" style={{ marginTop: 12 }}>
+                  <div className="adjustments" style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }}>
+                    <label className="field calculation-field">
+                      <span>Amount calculation</span>
+                      <select value={calculationMode} onChange={(e) => patchInvoice({ calculationMode: e.target.value })}>
+                        <option value="automatic">Automatic pairs</option>
+                        <option value="manual">Manual amounts</option>
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>Discount</span>
+                      <input type="number" min="0" value={discount} onChange={(e) => patchInvoice({ discount: e.target.value })} />
+                    </label>
+                    <div className="mini-total">
+                      <span>All Sections Subtotal</span>
+                      <strong>{money(subtotal)}</strong>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <EditorCard title="Extra charges"><ExtraChargesEditor charges={charges} onUpdate={updateCharge} onAdd={addCharge} onDelete={(id) => patchInvoice({ charges: charges.filter((charge) => charge.id !== id) })} money={money} /></EditorCard>
             <EditorCard title="Advance payments"><AdvancePaymentsEditor advances={advances} onUpdate={updateAdvance} onAdd={addAdvance} onDelete={(id) => patchInvoice({ advances: advances.filter((advance) => advance.id !== id) })} money={money} /></EditorCard>
             <EditorCard title="Notes"><NotesEditor value={notes} onChange={(val) => patchInvoice({ notes: val })} /></EditorCard>
             <EditorCard title="Invoice options"><InvoiceOptionsEditor options={options} update={updateOption} /></EditorCard>
           </section>
-        )}
-          <aside className={activeTab === 'preview' ? 'preview-column' : 'hidden'}>
+        ) : (
+          <aside className="preview-column">
             <TemplatePicker value={template} onChange={(val) => patchInvoice({ template: val })} />
             <div className="preview-label"><span>LIVE PREVIEW</span><span>A4 · {meta.currency}</span></div>
-            <InvoicePreview business={business} client={client} meta={meta} columns={columns} items={items} logo={logo} charges={charges} advances={advances} notes={notes} options={options} subtotal={subtotal} chargesTotal={chargesTotal} advancesTotal={advancesTotal} grandTotal={grandTotal} tax={tax} taxEnabled={taxEnabled} discount={discount} total={total} money={money} calculationMode={calculationMode} template={template} />
+            <InvoicePreview
+              business={business}
+              client={client}
+              meta={meta}
+              sections={sections}
+              columns={sections[0]?.columns}
+              items={sections[0]?.items}
+              logo={logo}
+              charges={charges}
+              advances={advances}
+              notes={notes}
+              options={options}
+              subtotal={subtotal}
+              chargesTotal={chargesTotal}
+              advancesTotal={advancesTotal}
+              grandTotal={grandTotal}
+              tax={tax}
+              taxEnabled={taxEnabled}
+              discount={discount}
+              total={total}
+              money={money}
+              calculationMode={calculationMode}
+              template={template}
+            />
             <p className="preview-hint"><span>TIP</span> Your invoice is ready to share. Print it or save as a PDF.</p>
           </aside>
+        )}
       </main>
 
       {activeTab === 'edit' && (
         <div className="invoice-summary-bar">
           <div className="summary-brand"><span className="summary-leaf"><Icon name="leaf" size={15} /></span><div><strong>Invoice total</strong><small>{meta.number} · {meta.currency}</small></div></div>
-          <div className="summary-stats"><span><b>{items.length}</b> item{items.length === 1 ? '' : 's'}</span><span><b>{charges.length}</b> charge{charges.length === 1 ? '' : 's'}</span>{advancesTotal > 0 && <span>Advance <b>−{money(advancesTotal)}</b></span>}{taxEnabled && <span>Tax <b>{money(tax)}</b></span>}{Number(discount) > 0 && <span>Discount <b>−{money(discount)}</b></span>}</div>
+          <div className="summary-stats"><span><b>{totalItemsCount}</b> item{totalItemsCount === 1 ? '' : 's'}</span><span><b>{sections.length}</b> section{sections.length === 1 ? '' : 's'}</span><span><b>{charges.length}</b> charge{charges.length === 1 ? '' : 's'}</span>{advancesTotal > 0 && <span>Advance <b>−{money(advancesTotal)}</b></span>}{taxEnabled && <span>Tax <b>{money(tax)}</b></span>}{Number(discount) > 0 && <span>Discount <b>−{money(discount)}</b></span>}</div>
           <div className="summary-total"><small>Total due</small><strong>{money(total)}</strong></div>
           <button className="summary-preview" onClick={() => navigate(`/w/${workspaceId}/invoices/${invoiceId}/preview`)}>Preview invoice <Icon name="arrowRight" size={15} /></button>
         </div>
@@ -389,18 +561,21 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
           onClose={() => setEmailOpen(false)}
         />
       )}
-      {columnsOpen && (
+      {activeColumnSection && (
         <ColumnManagerModal
-          columns={columns}
+          columns={activeColumnSection.columns}
           taxEnabled={taxEnabled}
           onSave={(next, nextTaxEnabled) => {
             const normalized = nextTaxEnabled
               ? (next.some((column) => column.id === 'tax') ? next : [...next, { id: 'tax', label: 'Tax', type: 'tax', width: 'medium' }])
               : next.filter((column) => column.id !== 'tax')
-            patchInvoice({ columns: normalized, taxEnabled: nextTaxEnabled })
-            setColumnsOpen(false)
+            updateSections((old) =>
+              old.map((sec) => (sec.id === activeColumnSection.id ? { ...sec, columns: normalized } : sec))
+            )
+            patchInvoice({ taxEnabled: nextTaxEnabled })
+            setColumnSectionId(null)
           }}
-          onClose={() => setColumnsOpen(false)}
+          onClose={() => setColumnSectionId(null)}
         />
       )}
     </AppShellLayout>

@@ -58,9 +58,13 @@ export default function PublicInvoicePage() {
 
   const { workspace, invoice } = record
   const business = workspace.business || {}
-  const { client, meta, columns, items, discount, calculationMode, charges, taxEnabled, advances, notes, options, template } = invoice
+  const { client, meta, sections, columns, items, discount, calculationMode, charges, taxEnabled, advances, notes, options, template } = invoice
   const money = moneyFor(meta.currency)
-  const subtotal = items.reduce((sum, row) => sum + lineAmount(row, columns, calculationMode), 0)
+  const resolvedSections = Array.isArray(sections) && sections.length ? sections : [{ id: 'sec-default', columns, items }]
+  const subtotal = resolvedSections.reduce(
+    (acc, sec) => acc + (sec.items || []).reduce((sum, row) => sum + lineAmount(row, sec.columns || [], calculationMode), 0),
+    0
+  )
   const chargesTotal = charges.reduce((sum, charge) => sum + Number(charge.amount || 0), 0)
   const advancesTotal = advances.reduce((sum, advance) => sum + Number(advance.amount || 0), 0)
   const taxableSubtotal = subtotal + chargesTotal
@@ -94,6 +98,7 @@ export default function PublicInvoicePage() {
             business={business}
             client={client}
             meta={meta}
+            sections={resolvedSections}
             columns={columns}
             items={items}
             logo={workspace.logo}

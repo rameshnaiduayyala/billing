@@ -19,7 +19,13 @@ import {
 const moneyFmt = (n) => `₹${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 export function invoiceTotal(inv, taxRate) {
-  const subtotal = (inv.items || []).reduce((sum, row) => sum + lineAmount(row, inv.columns || [], inv.calculationMode), 0)
+  const sections = Array.isArray(inv.sections) && inv.sections.length
+    ? inv.sections
+    : [{ columns: inv.columns || [], items: inv.items || [] }]
+  const subtotal = sections.reduce(
+    (acc, sec) => acc + (sec.items || []).reduce((sum, row) => sum + lineAmount(row, sec.columns || [], inv.calculationMode), 0),
+    0
+  )
   const charges = (inv.charges || []).reduce((sum, c) => sum + Number(c.amount || 0), 0)
   const advances = (inv.advances || []).reduce((sum, a) => sum + Number(a.amount || 0), 0)
   const taxable = subtotal + charges

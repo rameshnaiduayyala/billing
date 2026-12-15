@@ -37,6 +37,15 @@ export const defaultColumns = [
   { id: 'rate', label: 'Rate', type: 'number', width: 'medium' },
 ]
 
+export function createDefaultSection(title = 'Line items', columns = defaultColumns) {
+  return {
+    id: `sec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title,
+    columns: columns.map((c) => ({ ...c })),
+    items: [{ id: Date.now() + Math.random(), item: 'Service or product', qty: 1, rate: 0 }],
+  }
+}
+
 const todayIso = () => new Date().toISOString().slice(0, 10)
 const formatDisplayDate = (iso) => {
   if (!iso) return ''
@@ -50,10 +59,36 @@ function makePublicId() {
 }
 
 function mapDbInvoice(row) {
-  const items = (row.invoice_items || [])
+  const rawItems = (row.invoice_items || [])
     .slice()
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
     .map((it) => ({ id: it.id, ...(it.values || {}) }))
+
+  let sections
+  if (row.columns && !Array.isArray(row.columns) && Array.isArray(row.columns.__sections)) {
+    sections = row.columns.__sections.map((sec) => {
+      const secItems = rawItems
+        .filter((it) => it._sectionId === sec.id)
+        .map(({ _sectionId, ...rest }) => rest)
+      return {
+        id: sec.id,
+        title: sec.title || 'Line items',
+        columns: Array.isArray(sec.columns) && sec.columns.length ? sec.columns : defaultColumns.map((c) => ({ ...c })),
+        items: secItems.length ? secItems : [{ id: `tmp-${Date.now()}-${sec.id}`, item: '', qty: 1, rate: 0 }],
+      }
+    })
+  } else {
+    const cols = Array.isArray(row.columns) && row.columns.length ? row.columns : defaultColumns.map((c) => ({ ...c }))
+    const cleanItems = rawItems.map(({ _sectionId, ...rest }) => rest)
+    sections = [
+      {
+        id: 'sec-default',
+        title: 'Line items',
+        columns: cols,
+        items: cleanItems.length ? cleanItems : [{ id: `tmp-${Date.now()}`, item: 'Service or product', qty: 1, rate: 0 }],
+      },
+    ]
+  }
 
   const adjustments = row.invoice_adjustments || []
   const charges = adjustments
@@ -84,8 +119,9 @@ function mapDbInvoice(row) {
       due: row.payment_terms || 'Due on receipt',
       currency: row.currency || 'INR',
     },
-    columns: Array.isArray(row.columns) && row.columns.length ? row.columns : defaultColumns.map((c) => ({ ...c })),
-    items: items.length ? items : [{ id: `tmp-${Date.now()}`, item: 'Service or product', qty: 1, rate: 0 }],
+    sections,
+    columns: sections[0].columns,
+    items: sections[0].items,
     discount: Number(row.discount || 0),
     calculationMode: row.calculation_mode || 'automatic',
     charges,
@@ -537,6 +573,30 @@ export async function getPublicInvoice(publicId) {
   return { workspace: ws, invoice: mapDbInvoice(invRow) }
 }
 
+function serializeSections(invoiceData) {
+  const sections = Array.isArray(invoiceData.sections) && invoiceData.sections.length
+    ? invoiceData.sections
+    : [{ id: 'sec-default', title: 'Line items', columns: invoiceData.columns || defaultColumns, items: invoiceData.items || [] }]
+
+  const columnsPayload = {
+    __sections: sections.map((sec) => ({
+      id: sec.id,
+      title: sec.title || 'Line items',
+      columns: sec.columns || defaultColumns,
+    })),
+  }
+
+  const itemRows = []
+  let sortIdx = 0
+  for (const sec of sections) {
+    for (const row of sec.items || []) {
+      const { id: _id, ...values } = row
+      itemRows.push({ sort_order: sortIdx++, values: { ...values, _sectionId: sec.id } })
+    }
+  }
+  return { columnsPayload, itemRows }
+}
+
 export async function insertInvoice(workspaceId, invoiceData) {
   if (!supabase) return { error: 'Supabase not configured.' }
   const usage = await getWorkspaceUsage(workspaceId)
@@ -545,6 +605,8 @@ export async function insertInvoice(workspaceId, invoiceData) {
   }
 
   const publicId = invoiceData.publicId || makePublicId()
+  const { columnsPayload, itemRows } = serializeSections(invoiceData)
+
   const { data: created, error } = await supabase
     .from('invoices')
     .insert({
@@ -560,7 +622,7 @@ export async function insertInvoice(workspaceId, invoiceData) {
       notes: invoiceData.notes || '',
       template: invoiceData.template || 'forest',
       calculation_mode: invoiceData.calculationMode || 'automatic',
-      columns: invoiceData.columns || defaultColumns,
+      columns: columnsPayload,
       options: invoiceData.options || {},
       client_snapshot: invoiceData.client || { name: '', email: '', address: '' },
     })
@@ -569,12 +631,9 @@ export async function insertInvoice(workspaceId, invoiceData) {
 
   if (error || !created) return { error: error?.message || 'Could not save invoice.' }
 
-  if (invoiceData.items?.length) {
+  if (itemRows.length) {
     await supabase.from('invoice_items').insert(
-      invoiceData.items.map((row, idx) => {
-        const { id: _id, ...values } = row
-        return { invoice_id: created.id, sort_order: idx, values }
-      })
+      itemRows.map((r) => ({ invoice_id: created.id, sort_order: r.sort_order, values: r.values }))
     )
   }
 
@@ -644,6 +703,7 @@ export async function createNewInvoice(workspaceId) {
 
 export async function saveInvoice(workspaceId, invoiceData) {
   if (!supabase || !invoiceData?.id) return null
+  const { columnsPayload, itemRows } = serializeSections(invoiceData)
 
   const { error } = await supabase
     .from('invoices')
@@ -657,7 +717,7 @@ export async function saveInvoice(workspaceId, invoiceData) {
       notes: invoiceData.notes || '',
       template: invoiceData.template || 'forest',
       calculation_mode: invoiceData.calculationMode || 'automatic',
-      columns: invoiceData.columns || defaultColumns,
+      columns: columnsPayload,
       options: invoiceData.options || {},
       client_snapshot: invoiceData.client || { name: '', email: '', address: '' },
       updated_at: new Date().toISOString(),
@@ -669,12 +729,10 @@ export async function saveInvoice(workspaceId, invoiceData) {
 
   // Sync line items
   await supabase.from('invoice_items').delete().eq('invoice_id', invoiceData.id)
-  if (invoiceData.items?.length) {
-    const itemRows = invoiceData.items.map((row, idx) => {
-      const { id: _id, ...values } = row
-      return { invoice_id: invoiceData.id, sort_order: idx, values }
-    })
-    await supabase.from('invoice_items').insert(itemRows)
+  if (itemRows.length) {
+    await supabase.from('invoice_items').insert(
+      itemRows.map((r) => ({ invoice_id: invoiceData.id, sort_order: r.sort_order, values: r.values }))
+    )
   }
 
   // Sync charges and advances
@@ -719,6 +777,8 @@ export async function duplicateInvoice(workspaceId, invoiceId) {
     return { error: `Invoice limit reached (${usage.plan.maxInvoices}) on ${usage.plan.name}.` }
   }
 
+  const { columnsPayload, itemRows } = serializeSections(source)
+
   const { data: created, error } = await supabase
     .from('invoices')
     .insert({
@@ -734,7 +794,7 @@ export async function duplicateInvoice(workspaceId, invoiceId) {
       notes: source.notes,
       template: source.template,
       calculation_mode: source.calculationMode,
-      columns: source.columns,
+      columns: columnsPayload,
       options: source.options,
       client_snapshot: source.client,
     })
@@ -743,12 +803,9 @@ export async function duplicateInvoice(workspaceId, invoiceId) {
 
   if (error || !created) return { error: error?.message || 'Could not duplicate invoice.' }
 
-  if (source.items?.length) {
+  if (itemRows.length) {
     await supabase.from('invoice_items').insert(
-      source.items.map((row, idx) => {
-        const { id: _id, ...values } = row
-        return { invoice_id: created.id, sort_order: idx, values }
-      })
+      itemRows.map((r) => ({ invoice_id: created.id, sort_order: r.sort_order, values: r.values }))
     )
   }
 

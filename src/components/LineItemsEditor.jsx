@@ -18,6 +18,7 @@ export default function LineItemsEditor({
   onReorderItems,
   onDeleteItem,
   money,
+  showAdjustments = true,
 }) {
   const [draggedId, setDraggedId] = useState(null)
   const [overId, setOverId] = useState(null)
@@ -163,23 +164,25 @@ export default function LineItemsEditor({
       <button className="add-item" onClick={() => onAddItem()}>
         <Icon name="plus" size={16} /> Add line item
       </button>
-      <div className="adjustments">
-        <label className="field calculation-field">
-          <span>Amount calculation</span>
-          <select value={calculationMode} onChange={(e) => onCalculationMode(e.target.value)}>
-            <option value="automatic">Automatic pairs</option>
-            <option value="manual">Manual amounts</option>
-          </select>
-        </label>
-        <label className="field">
-          <span>Discount</span>
-          <input type="number" min="0" value={discount} onChange={(e) => onDiscount(e.target.value)} />
-        </label>
-        <div className="mini-total">
-          <span>Subtotal</span>
-          <strong>{money(subtotal)}</strong>
+      {showAdjustments && (
+        <div className="adjustments">
+          <label className="field calculation-field">
+            <span>Amount calculation</span>
+            <select value={calculationMode} onChange={(e) => onCalculationMode(e.target.value)}>
+              <option value="automatic">Automatic pairs</option>
+              <option value="manual">Manual amounts</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>Discount</span>
+            <input type="number" min="0" value={discount} onChange={(e) => onDiscount(e.target.value)} />
+          </label>
+          <div className="mini-total">
+            <span>Subtotal</span>
+            <strong>{money(subtotal)}</strong>
+          </div>
         </div>
-      </div>
+      )}
     </>
   )
 }
