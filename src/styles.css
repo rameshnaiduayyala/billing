@@ -1334,3 +1334,47 @@ body { background:#eef5ec; }
 .invoice-paper.pdf-exporting .paper-footer {
   margin-top: 28px !important;
 }
+.row-item-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.row-insert-button {
+  background: none;
+  border: 0;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  transition: 0.15s ease;
+}
+.row-insert-button:hover {
+  color: #245c35;
+  background: #eaf5e8;
+}
+.row-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #9fb3a2;
+  cursor: grab;
+  padding: 4px 2px;
+  border-radius: 5px;
+  user-select: none;
+}
+.row-drag-handle:hover {
+  color: #245c35;
+  background: #eaf5e8;
+}
+.row-drag-handle:active {
+  cursor: grabbing;
+}
+.item-editor-row.dragging {
+  opacity: 0.45;
+  background: #f4fbf2;
+}
+.item-editor-row.drag-over {
+  box-shadow: inset 0 2px 0 #2f7d4a;
+  background: #f2faf1;
+}

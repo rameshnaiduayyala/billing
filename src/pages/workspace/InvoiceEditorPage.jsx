@@ -201,7 +201,35 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
   }
 
   const updateItem = (id, key, value) => patchInvoice({ items: items.map((row) => (row.id === id ? { ...row, [key]: value } : row)) })
-  const addItem = () => patchInvoice({ items: [...items, { id: Date.now(), item: 'New plant or service', qty: 1, rate: 0, amount: 0 }] })
+  const reorderItems = (fromId, toId) => {
+    if (!fromId || !toId || fromId === toId) return
+    const fromIdx = items.findIndex((r) => r.id === fromId)
+    const toIdx = items.findIndex((r) => r.id === toId)
+    if (fromIdx === -1 || toIdx === -1) return
+    const next = [...items]
+    const [moved] = next.splice(fromIdx, 1)
+    next.splice(toIdx, 0, moved)
+    patchInvoice({ items: next })
+  }
+  const addItem = (afterId = null) => {
+    const newRow = { id: Date.now(), item: 'New plant or service', qty: 1, rate: 0, amount: 0 }
+    if (afterId === '__first__') {
+      patchInvoice({ items: [newRow, ...items] })
+      return
+    }
+    if (!afterId) {
+      patchInvoice({ items: [...items, newRow] })
+      return
+    }
+    const idx = items.findIndex((row) => row.id === afterId)
+    if (idx === -1) {
+      patchInvoice({ items: [...items, newRow] })
+      return
+    }
+    const next = [...items]
+    next.splice(idx + 1, 0, newRow)
+    patchInvoice({ items: next })
+  }
   const addCharge = () => patchInvoice({ charges: [...charges, { id: Date.now(), label: 'Transport charges', amount: 0 }] })
   const updateCharge = (id, key, value) => patchInvoice({ charges: charges.map((c) => (c.id === id ? { ...c, [key]: value } : c)) })
   const addAdvance = () => patchInvoice({ advances: [...advances, { id: Date.now(), date: new Date().toISOString().slice(0, 10), details: 'Advance received', amount: 0 }] })
@@ -307,7 +335,7 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
               <button onClick={() => setSettingsSection('details')}><span className="shortcut-icon"><Icon name="clock" size={16} /></span><span><strong>Invoice details</strong><small>{meta.number} · {meta.currency}</small></span><b><Icon name="chevronRight" size={16} /></b></button>
             </div>
             <EditorCard title="Line items" className="items-card" action={<button className="text-button" onClick={() => setColumnsOpen(true)}><Icon name="settings" size={14} /> Manage columns</button>}>
-              <LineItemsEditor columns={columns} items={items} subtotal={subtotal} discount={discount} calculationMode={calculationMode} taxRate={business.tax} onCalculationMode={(val) => patchInvoice({ calculationMode: val })} onDiscount={(val) => patchInvoice({ discount: val })} onAddItem={addItem} onAddColumn={addColumn} onRenameColumn={renameColumn} onRemoveColumn={removeColumn} onUpdateItem={updateItem} onDeleteItem={(id) => patchInvoice({ items: items.filter((item) => item.id !== id) })} money={money} />
+              <LineItemsEditor columns={columns} items={items} subtotal={subtotal} discount={discount} calculationMode={calculationMode} taxRate={business.tax} onCalculationMode={(val) => patchInvoice({ calculationMode: val })} onDiscount={(val) => patchInvoice({ discount: val })} onAddItem={addItem} onAddColumn={addColumn} onRenameColumn={renameColumn} onRemoveColumn={removeColumn} onUpdateItem={updateItem} onReorderItems={reorderItems} onDeleteItem={(id) => patchInvoice({ items: items.filter((item) => item.id !== id) })} money={money} />
             </EditorCard>
             <EditorCard title="Extra charges"><ExtraChargesEditor charges={charges} onUpdate={updateCharge} onAdd={addCharge} onDelete={(id) => patchInvoice({ charges: charges.filter((charge) => charge.id !== id) })} money={money} /></EditorCard>
             <EditorCard title="Advance payments"><AdvancePaymentsEditor advances={advances} onUpdate={updateAdvance} onAdd={addAdvance} onDelete={(id) => patchInvoice({ advances: advances.filter((advance) => advance.id !== id) })} money={money} /></EditorCard>
