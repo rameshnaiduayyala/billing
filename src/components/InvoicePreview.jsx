@@ -1,7 +1,7 @@
 import React from 'react'
 import RubberStamp from './RubberStamp'
 import InvoiceItemsTable from './InvoiceItemsTable'
-import { amountInWords } from '../calculations'
+import { amountInWords, lineAmount } from '../calculations'
 import { invoiceTemplates } from '../templates'
 
 const label = 'mb-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-[var(--ink)]'

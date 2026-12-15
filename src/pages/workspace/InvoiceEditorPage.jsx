@@ -55,6 +55,8 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
   const [emailOpen, setEmailOpen] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
   const [savedClients, setSavedClients] = useState([])
+  const [draggedSectionId, setDraggedSectionId] = useState(null)
+  const [overSectionId, setOverSectionId] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -237,6 +239,19 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
     updateSections((old) => old.map((s) => (s.id === sectionId ? { ...s, title } : s)))
   }
 
+  const reorderSections = (fromId, toId) => {
+    if (!fromId || !toId || fromId === toId) return
+    updateSections((old) => {
+      const fromIdx = old.findIndex((s) => s.id === fromId)
+      const toIdx = old.findIndex((s) => s.id === toId)
+      if (fromIdx === -1 || toIdx === -1) return old
+      const next = [...old]
+      const [moved] = next.splice(fromIdx, 1)
+      next.splice(toIdx, 0, moved)
+      return next
+    })
+  }
+
   const addItem = (sectionId, afterId = null) => {
     const newRow = { id: Date.now() + Math.random(), item: 'New item', qty: 1, rate: 0, amount: 0 }
     updateSections((old) =>
@@ -407,55 +422,92 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
             </div>
 
             {sections.map((sec) => (
-              <EditorCard
+              <div
                 key={sec.id}
-                className="items-card"
-                title={
-                  <input
-                    className="section-title-input"
-                    value={sec.title}
-                    onChange={(e) => renameSection(sec.id, e.target.value)}
-                    placeholder="Section name (e.g. Plants, Salaries)"
-                    aria-label="Section title"
-                  />
-                }
-                action={
-                  <div className="section-header-actions">
-                    <button className="text-button" onClick={() => setColumnSectionId(sec.id)}>
-                      <Icon name="settings" size={14} /> Manage columns
-                    </button>
-                    {sections.length > 1 && (
-                      <button
-                        className="delete-button"
-                        onClick={() => removeSection(sec.id)}
-                        title={`Remove ${sec.title} section`}
-                        aria-label={`Remove ${sec.title} section`}
-                      >
-                        <Icon name="trash" size={15} />
-                      </button>
-                    )}
-                  </div>
-                }
+                className={`section-drag-wrap ${draggedSectionId === sec.id ? 'dragging' : ''} ${overSectionId === sec.id && draggedSectionId !== sec.id ? 'drag-over' : ''}`}
+                onDragOver={(e) => {
+                  if (!draggedSectionId) return
+                  e.preventDefault()
+                  if (overSectionId !== sec.id) setOverSectionId(sec.id)
+                }}
+                onDrop={(e) => {
+                  if (!draggedSectionId) return
+                  e.preventDefault()
+                  if (draggedSectionId !== sec.id) reorderSections(draggedSectionId, sec.id)
+                  setDraggedSectionId(null)
+                  setOverSectionId(null)
+                }}
               >
-                <LineItemsEditor
-                  columns={sec.columns}
-                  items={sec.items}
-                  subtotal={sectionSubtotal(sec)}
-                  discount={discount}
-                  calculationMode={calculationMode}
-                  taxRate={business.tax}
-                  onCalculationMode={(val) => patchInvoice({ calculationMode: val })}
-                  onDiscount={(val) => patchInvoice({ discount: val })}
-                  onAddItem={(afterId) => addItem(sec.id, afterId)}
-                  onRenameColumn={(col) => renameColumn(sec.id, col)}
-                  onRemoveColumn={(colId) => removeColumn(sec.id, colId)}
-                  onUpdateItem={(id, key, val) => updateItem(sec.id, id, key, val)}
-                  onReorderItems={(fromId, toId) => reorderItems(sec.id, fromId, toId)}
-                  onDeleteItem={(id) => deleteItem(sec.id, id)}
-                  money={money}
-                  showAdjustments={sections.length === 1}
-                />
-              </EditorCard>
+                <EditorCard
+                  className="items-card"
+                  title={
+                    <div className="section-title-row">
+                      {sections.length > 1 && (
+                        <span
+                          className="section-drag-handle"
+                          draggable
+                          title="Drag to reorder section"
+                          aria-label="Drag to reorder section"
+                          onDragStart={(e) => {
+                            setDraggedSectionId(sec.id)
+                            e.dataTransfer.effectAllowed = 'move'
+                            e.dataTransfer.setData('text/plain', sec.id)
+                          }}
+                          onDragEnd={() => {
+                            setDraggedSectionId(null)
+                            setOverSectionId(null)
+                          }}
+                        >
+                          <Icon name="grip" size={16} />
+                        </span>
+                      )}
+                      <input
+                        className="section-title-input"
+                        value={sec.title}
+                        onChange={(e) => renameSection(sec.id, e.target.value)}
+                        placeholder="Section name (e.g. Plants, Salaries)"
+                        aria-label="Section title"
+                      />
+                    </div>
+                  }
+                  action={
+                    <div className="section-header-actions">
+                      <button className="text-button" onClick={() => setColumnSectionId(sec.id)}>
+                        <Icon name="settings" size={14} /> Manage columns
+                      </button>
+                      {sections.length > 1 && (
+                        <button
+                          className="delete-button"
+                          onClick={() => removeSection(sec.id)}
+                          title={`Remove ${sec.title} section`}
+                          aria-label={`Remove ${sec.title} section`}
+                        >
+                          <Icon name="trash" size={15} />
+                        </button>
+                      )}
+                    </div>
+                  }
+                >
+                  <LineItemsEditor
+                    columns={sec.columns}
+                    items={sec.items}
+                    subtotal={sectionSubtotal(sec)}
+                    discount={discount}
+                    calculationMode={calculationMode}
+                    taxRate={business.tax}
+                    onCalculationMode={(val) => patchInvoice({ calculationMode: val })}
+                    onDiscount={(val) => patchInvoice({ discount: val })}
+                    onAddItem={(afterId) => addItem(sec.id, afterId)}
+                    onRenameColumn={(col) => renameColumn(sec.id, col)}
+                    onRemoveColumn={(colId) => removeColumn(sec.id, colId)}
+                    onUpdateItem={(id, key, val) => updateItem(sec.id, id, key, val)}
+                    onReorderItems={(fromId, toId) => reorderItems(sec.id, fromId, toId)}
+                    onDeleteItem={(id) => deleteItem(sec.id, id)}
+                    money={money}
+                    showAdjustments={sections.length === 1}
+                  />
+                </EditorCard>
+              </div>
             ))}
 
             <div className="section-footer-bar">

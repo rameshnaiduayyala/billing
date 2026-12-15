@@ -1428,3 +1428,32 @@ body { background:#eef5ec; }
   background: #eaf5e8;
   border-color: #2f7d4a;
 }
+.section-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.section-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #9fb3a2;
+  cursor: grab;
+  padding: 4px;
+  border-radius: 6px;
+  user-select: none;
+}
+.section-drag-handle:hover {
+  color: #245c35;
+  background: #eaf5e8;
+}
+.section-drag-handle:active {
+  cursor: grabbing;
+}
+.section-drag-wrap.dragging {
+  opacity: 0.5;
+}
+.section-drag-wrap.drag-over {
+  outline: 2px dashed #2f7d4a;
+  border-radius: 14px;
+}
