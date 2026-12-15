@@ -127,6 +127,8 @@ create or replace function public.is_workspace_member(target_workspace uuid) ret
 
 drop policy if exists "workspace members can read workspaces" on public.workspaces;
 create policy "workspace members can read workspaces" on public.workspaces for select using (owner_id = auth.uid() or public.is_workspace_member(id));
+drop policy if exists "public can read shared invoice workspaces" on public.workspaces;
+create policy "public can read shared invoice workspaces" on public.workspaces for select using (exists (select 1 from public.invoices i where i.workspace_id = id and i.public_id is not null));
 drop policy if exists "owners and platform admins can manage workspaces" on public.workspaces;
 create policy "owners and platform admins can manage workspaces" on public.workspaces for all using (owner_id = auth.uid() or public.is_platform_admin()) with check (owner_id = auth.uid() or public.is_platform_admin());
 drop policy if exists "members can read memberships" on public.workspace_members;
@@ -135,6 +137,8 @@ drop policy if exists "members can manage memberships" on public.workspace_membe
 create policy "members can manage memberships" on public.workspace_members for all using (public.is_workspace_member(workspace_id)) with check (public.is_workspace_member(workspace_id));
 drop policy if exists "members can manage business settings" on public.business_settings;
 create policy "members can manage business settings" on public.business_settings for all using (public.is_workspace_member(workspace_id)) with check (public.is_workspace_member(workspace_id));
+drop policy if exists "public can read shared invoice business settings" on public.business_settings;
+create policy "public can read shared invoice business settings" on public.business_settings for select using (exists (select 1 from public.invoices i where i.workspace_id = workspace_id and i.public_id is not null));
 drop policy if exists "members can manage clients" on public.clients;
 create policy "members can manage clients" on public.clients for all using (public.is_workspace_member(workspace_id)) with check (public.is_workspace_member(workspace_id));
 drop policy if exists "members can manage invoices" on public.invoices;

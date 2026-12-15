@@ -568,9 +568,27 @@ export async function getPublicInvoice(publicId) {
     .maybeSingle()
 
   if (error || !invRow) return null
-  const ws = await getWorkspace(invRow.workspace_id)
-  if (!ws) return null
-  return { workspace: ws, invoice: mapDbInvoice(invRow) }
+
+  const [{ data: wsRow }, { data: bsRow }] = await Promise.all([
+    supabase.from('workspaces').select('id, name').eq('id', invRow.workspace_id).maybeSingle(),
+    supabase.from('business_settings').select('*').eq('workspace_id', invRow.workspace_id).maybeSingle(),
+  ])
+
+  const workspace = {
+    id: invRow.workspace_id,
+    name: bsRow?.name || wsRow?.name || 'Invoice',
+    logo: bsRow?.logo_path || null,
+    business: {
+      name: bsRow?.name || wsRow?.name || '',
+      contact: bsRow?.contact || '',
+      address: bsRow?.address || '',
+      email: bsRow?.email || '',
+      phone: bsRow?.phone || '',
+      tax: bsRow?.tax_rate !== undefined && bsRow?.tax_rate !== null ? `${bsRow.tax_rate}%` : '0%',
+    },
+  }
+
+  return { workspace, invoice: mapDbInvoice(invRow) }
 }
 
 function serializeSections(invoiceData) {
