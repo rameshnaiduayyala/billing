@@ -55,13 +55,13 @@ export default function InvoicePreview({
   return <article id="invoice-preview" aria-label={`Invoice ${meta.number}`}
     style={{ '--ink': theme.ink, '--wash': theme.color + '12', '--accent': theme.color }}
     className="a4-paginated mx-auto w-full max-w-[210mm] bg-white font-sans text-xs leading-relaxed text-slate-800 shadow-paper [overflow-wrap:anywhere]">
-    <header className="flex break-inside-avoid items-start justify-between gap-5 border-b-4 border-[var(--accent)] bg-[var(--ink)] px-5 py-6 text-white sm:px-9">
+    <header className="flex flex-col sm:flex-row break-inside-avoid items-start justify-between gap-4 sm:gap-5 border-b-4 border-[var(--accent)] bg-[var(--ink)] px-5 py-6 text-white sm:px-9">
       <div className="min-w-0">
         {logo && <img src={logo} alt="Business logo" className="mb-3 max-h-12 max-w-32 rounded bg-white p-1 object-contain" />}
         <h2 className="font-display text-xl font-extrabold leading-tight tracking-tight">{business.name || 'Your Business'}</h2>
         {business.address && <p className="mt-1.5 whitespace-pre-line text-[11px] leading-snug text-white/90">{business.address}</p>}
       </div>
-      <div className="min-w-0 text-right">
+      <div className="min-w-0 sm:text-right">
         <h1 className="font-display text-3xl font-extrabold uppercase leading-none tracking-tight">Invoice</h1>
         <p className="mt-2 font-mono text-xs tracking-wide text-white/90">{meta.number}</p>
       </div>
@@ -74,7 +74,7 @@ export default function InvoicePreview({
         {hasClient && <div className="min-w-[8rem] flex-1"><h3 className={label}>Bill to</h3>
           {client.name && <p className="font-bold">{client.name}</p>}
           {client.address && <p className="whitespace-pre-line">{client.address}</p>}</div>}
-        <dl className="ml-auto text-right"><dt className={label}>Invoice date</dt><dd className="font-semibold">{meta.date}</dd>
+        <dl className="w-full sm:w-auto sm:ml-auto sm:text-right"><dt className={label}>Invoice date</dt><dd className="font-semibold">{meta.date}</dd>
           <dt className="sr-only">Currency</dt><dd className="text-slate-600">{meta.currency} · Indian Rupee</dd></dl>
       </section>
       <div className="space-y-5">

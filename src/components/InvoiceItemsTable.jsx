@@ -8,7 +8,8 @@ function alignment(column) {
 export default function InvoiceItemsTable({ columns, items, calculationMode, money, taxRate }) {
   const padding = columns.length > 6 ? 'px-1.5' : 'px-3'
   return (
-    <table aria-label="Invoice line items" className="w-full border-separate border-spacing-0 text-[11px] leading-snug">
+    <div className="w-full overflow-x-auto">
+      <table aria-label="Invoice line items" className="w-full border-separate border-spacing-0 text-[11px] leading-snug">
       <thead className="bg-[var(--ink)] text-[10px] font-bold uppercase tracking-wide text-white">
         <tr>
           {columns.map(column => (
@@ -32,5 +33,6 @@ export default function InvoiceItemsTable({ columns, items, calculationMode, mon
         ))}
       </tbody>
     </table>
+    </div>
   )
 }
