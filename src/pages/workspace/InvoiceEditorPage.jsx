@@ -57,6 +57,7 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
   const [savedClients, setSavedClients] = useState([])
   const [draggedSectionId, setDraggedSectionId] = useState(null)
   const [overSectionId, setOverSectionId] = useState(null)
+  const [pageCount, setPageCount] = useState(1)
 
   useEffect(() => {
     let active = true
@@ -114,6 +115,19 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
       active = false
     }
   }, [workspaceId, invoiceId, isNew])
+
+  useEffect(() => {
+    if (activeTab !== 'preview') return undefined
+    const updatePages = () => {
+      const el = document.getElementById('invoice-preview')
+      if (!el) return
+      const a4Px = 1122
+      setPageCount(Math.max(1, Math.ceil(el.scrollHeight / a4Px)))
+    }
+    updatePages()
+    const timer = window.setTimeout(updatePages, 120)
+    return () => window.clearTimeout(timer)
+  }, [activeTab, invoice, workspace])
 
   const business = workspace?.business || {}
   const logo = workspace?.logo || null
@@ -545,7 +559,7 @@ export default function InvoiceEditorPage({ user, activeTab = 'edit', onLogout }
         ) : (
           <aside className="preview-column">
             <TemplatePicker value={template} onChange={(val) => patchInvoice({ template: val })} />
-            <div className="preview-label"><span>LIVE PREVIEW</span><span>A4 · {meta.currency}</span></div>
+            <div className="preview-label"><span>LIVE PREVIEW</span><span>A4 · {pageCount} {pageCount === 1 ? 'page' : 'pages'} · {meta.currency}</span></div>
             <InvoicePreview
               business={business}
               client={client}

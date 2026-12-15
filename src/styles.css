@@ -1457,3 +1457,32 @@ body { background:#eef5ec; }
   outline: 2px dashed #2f7d4a;
   border-radius: 14px;
 }
+
+/* Page-wise A4 preview breaks on screen */
+.a4-paginated {
+  min-height: 297mm;
+  background-color: #fff;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    #ffffff 0,
+    #ffffff calc(297mm - 14px),
+    #d2dfd2 calc(297mm - 14px),
+    #d2dfd2 calc(297mm - 13px),
+    #eef5ec calc(297mm - 13px),
+    #eef5ec calc(297mm - 1px),
+    #d2dfd2 calc(297mm - 1px),
+    #d2dfd2 297mm
+  );
+}
+.a4-paginated.pdf-exporting {
+  min-height: 0 !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+@media print {
+  .a4-paginated {
+    min-height: 0 !important;
+    background-image: none !important;
+    box-shadow: none !important;
+  }
+}

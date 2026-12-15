@@ -49,12 +49,12 @@ export default function InvoicePreview({
   const bank = [['Bank', options.bankName], ['Account number', options.accountNumber],
     ['IFSC', options.ifsc], ['Branch', options.branch]].filter(([, value]) => value)
   const showBank = options.showBank && bank.length > 0
-  const hasContact = business.contact || business.phone || business.email
-  const hasClient = client.name || client.address || client.email
+  const hasContact = business.contact || business.phone
+  const hasClient = client.name || client.address
 
   return <article id="invoice-preview" aria-label={`Invoice ${meta.number}`}
     style={{ '--ink': theme.ink, '--wash': theme.color + '12', '--accent': theme.color }}
-    className="mx-auto w-full max-w-[210mm] bg-white font-sans text-xs leading-relaxed text-slate-800 shadow-paper [overflow-wrap:anywhere]">
+    className="a4-paginated mx-auto w-full max-w-[210mm] bg-white font-sans text-xs leading-relaxed text-slate-800 shadow-paper [overflow-wrap:anywhere]">
     <header className="flex break-inside-avoid items-start justify-between gap-5 border-b-4 border-[var(--accent)] bg-[var(--ink)] px-5 py-6 text-white sm:px-9">
       <div className="min-w-0">
         {logo && <img src={logo} alt="Business logo" className="mb-3 max-h-12 max-w-32 rounded bg-white p-1 object-contain" />}
@@ -70,10 +70,10 @@ export default function InvoicePreview({
       <section aria-label="Billing details" className="mb-5 flex flex-wrap justify-between gap-x-4 gap-y-3 border-b border-slate-200 py-4 text-[11px] leading-snug">
         {hasContact && <div className="min-w-[8rem] flex-1"><h3 className={label}>From</h3>
           {business.contact && <p className="font-bold">{business.contact}</p>}
-          {business.phone && <p>{business.phone}</p>}{business.email && <p>{business.email}</p>}</div>}
+          {business.phone && <p>{business.phone}</p>}</div>}
         {hasClient && <div className="min-w-[8rem] flex-1"><h3 className={label}>Bill to</h3>
           {client.name && <p className="font-bold">{client.name}</p>}
-          {client.address && <p className="whitespace-pre-line">{client.address}</p>}{client.email && <p>{client.email}</p>}</div>}
+          {client.address && <p className="whitespace-pre-line">{client.address}</p>}</div>}
         <dl className="ml-auto text-right"><dt className={label}>Invoice date</dt><dd className="font-semibold">{meta.date}</dd>
           <dt className="sr-only">Currency</dt><dd className="text-slate-600">{meta.currency} · Indian Rupee</dd></dl>
       </section>
